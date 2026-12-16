@@ -1,0 +1,146 @@
+@implements IDisposable
+@inject WorkflowHost Workflow
+
+@* Diagnostics under the execution summary (TypeScript diagnostics-panel.ts): collapsed folds over the run data the SDK produced.
+   Every value is metadata (counts, names, durations, tokens, cost); no message text, amounts or account digits reach it. *@
+<section class="sb-card sb-diag" aria-label="Diagnostics">
+    <h2>Diagnostics</h2>
+    <div class="sb-diag-stats">
+        <div><strong>@Runs.Count</strong><span>runs</span></div>
+        <div><strong>@ToolSpans.Count</strong><span>tool calls</span></div>
+        <div><strong>@(Runs.Sum(r => (r.InputTokens ?? 0) + (r.OutputTokens ?? 0)).ToString("N0"))</strong><span>tokens</span></div>
+        <div><strong>@Usd(Runs.Sum(r => r.CostUsd ?? 0))</strong><span>cost</span></div>
+    </div>
+    <details class="sb-fold" open="@opened.Contains("origin")" @ontoggle='e => Toggle("origin")'>
+        <summary>Where each call comes from</summary>
+        <p class="sb-help">The model decides which tool to call. The SDK runner executes it. Sample code only wraps the run (guardrails, router) and supplies the tool handlers. AI Assist View renders the cards and answers.</p>
+        <ul class="sb-diag-list">
+            <li><strong>@ToolSpans.Count model tool calls</strong> <span class="sb-muted">AI model asked, SDK runner ran it, sample tool handler did the work</span></li>
+            <li><strong>@Approvals.Count approval pauses</strong> <span class="sb-muted">SDK governance paused it, AI Assist View card asked the customer</span></li>
+            <li><strong>@Run.GuardrailFindings guardrail checks</strong> <span class="sb-muted">Sample code called SDK guardrails (no model)</span></li>
+            <li><strong>@Run.ModelRouted router model calls</strong> <span class="sb-muted">Sample orchestrator called the router model</span></li>
+            <li><strong>@Run.FastPathAnswers fast-path replies</strong> <span class="sb-muted">Sample code answered (no model)</span></li>
+        </ul>
+    </details>
+    <details class="sb-fold" open="@opened.Contains("tools")" @ontoggle='e => Toggle("tools")'>
+        <summary>Tool calls · @ToolSpans.Count</summary>
+        @if (ToolSpans.Count == 0) { <p class="sb-note">No tool calls yet.</p> }
+        else
+        {
+            <ul class="sb-diag-list">
+                @foreach (var t in ToolSpans)
+                {
+                    <li><strong>@t.Name</strong> <span class="sb-muted">@t.Agent</span> <span class="sb-diag-end">@Seconds(t.EndMs is { } e ? e - t.StartMs : null) · @t.Status@(t.Approval is not null ? $" · {t.Approval}" : "")</span></li>
+                }
+            </ul>
+        }
+    </details>
+    <details class="sb-fold" open="@opened.Contains("governance")" @ontoggle='e => Toggle("governance")'>
+        <summary>Governance</summary>
+        <h3>Decisions</h3>
+        @if (Approvals.Count == 0 && Run.GuardrailFindings == 0) { <p class="sb-note">No review or refusal yet.</p> }
+        else
+        {
+            <ul class="sb-diag-list">
+                @if (Run.GuardrailFindings > 0) { <li><strong>Input guardrails</strong> <span class="sb-diag-end">@Run.GuardrailFindings finding@(Run.GuardrailFindings == 1 ? "" : "s")</span></li> }
+                @foreach (var a in Approvals) { <li><strong>@a.Name</strong> <span class="sb-diag-end">@(a.Approval ?? a.Status)</span></li> }
+            </ul>
+        }
+        <h3>Audit trail</h3>
+        <p class="sb-note">@(Approvals.Count == 0 ? "No audit records yet." : $"{Approvals.Count} approval decision{(Approvals.Count == 1 ? "" : "s")} recorded by the SDK governance layer.")</p>
+    </details>
+    <details class="sb-fold" open="@opened.Contains("orchestration")" @ontoggle='e => Toggle("orchestration")'>
+        <summary>Orchestration</summary>
+        <h3>Router and flow</h3>
+        <p class="sb-help">Sample orchestrator on top of ai-core runners: guardrails, router, then agents.</p>
+        @if (RoutedSpans.Count == 0) { <p class="sb-note">No routed requests yet.</p> }
+        else
+        {
+            <ul class="sb-diag-list">
+                @foreach (var s in RoutedSpans) { <li><strong>@s.Name</strong> <span class="sb-muted">@s.Target</span> <span class="sb-diag-end">@Seconds(s.EndMs is { } e ? e - s.StartMs : null)</span></li> }
+            </ul>
+        }
+    </details>
+    <details class="sb-fold" open="@opened.Contains("core")" @ontoggle='e => Toggle("core")'>
+        <summary>Core · runs and model calls</summary>
+        <h3>Runs</h3>
+        @if (Runs.Count == 0) { <p class="sb-note">No runs yet.</p> }
+        else
+        {
+            <ul class="sb-diag-list">
+                @foreach (var r in Runs)
+                {
+                    <li><strong>@r.Agent</strong> <span class="sb-muted">run @r.RunId[^Math.Min(8, r.RunId.Length)..]</span> <span class="sb-diag-end">@Seconds(r.DurationMs)</span>
+                        <div class="sb-muted">@(r.Tools.Count == 0 ? "no model calls" : string.Join(", ", r.Tools))</div></li>
+                }
+            </ul>
+            <h3>Average tokens per agent</h3>
+            <ul class="sb-diag-list">
+                @foreach (var g in Runs.Where(r => r.InputTokens is not null).GroupBy(r => r.Agent))
+                {
+                    <li><strong>@g.Key</strong> <span class="sb-muted">@g.Count() run@(g.Count() == 1 ? "" : "s")</span> <span class="sb-diag-end">@((int)g.Average(r => r.InputTokens ?? 0)) in · @((int)g.Average(r => r.OutputTokens ?? 0)) out</span></li>
+                }
+            </ul>
+        }
+    </details>
+    <details class="sb-fold" open="@opened.Contains("contracts")" @ontoggle='e => Toggle("contracts")'>
+        <summary>Contracts · RunRecord</summary>
+        <p class="sb-help">ai-contract RunRecord facts for each run. No message text.</p>
+        @if (Runs.Count == 0) { <p class="sb-note">No runs yet.</p> }
+        else
+        {
+            <ul class="sb-diag-list">
+                @foreach (var r in Runs)
+                {
+                    <li><strong>@r.RunId</strong> <span class="sb-muted">@r.Status · @(r.UsedApproval ? "approval used" : "no approval") · @(r.Tools.Count) tool@(r.Tools.Count == 1 ? "" : "s")</span></li>
+                }
+            </ul>
+        }
+    </details>
+    <details class="sb-fold" open="@opened.Contains("cost")" @ontoggle='e => Toggle("cost")'>
+        <summary>Diagnostics · cost and runs</summary>
+        <h3>Estimated cost by model</h3>
+        @if (Runs.Count == 0) { <p class="sb-note">No model calls yet.</p> }
+        else
+        {
+            <ul class="sb-diag-list">
+                @foreach (var g in Runs.GroupBy(r => r.Model))
+                {
+                    <li><strong>@g.Key</strong> <span class="sb-muted">@(g.Sum(r => (r.InputTokens ?? 0) + (r.OutputTokens ?? 0)).ToString("N0")) tokens</span> <span class="sb-diag-end">@Usd(g.Sum(r => r.CostUsd ?? 0))</span></li>
+                }
+            </ul>
+        }
+        <h3>Runs</h3>
+        @if (Runs.Count == 0) { <p class="sb-note">No runs yet.</p> }
+        else
+        {
+            <ul class="sb-diag-list">
+                @foreach (var r in Runs)
+                {
+                    <li><strong>@r.RunId</strong> <span class="sb-muted">@r.At.LocalDateTime.ToString("hh:mm:ss tt") · @r.Status · @((r.InputTokens ?? 0) + (r.OutputTokens ?? 0)) tokens · @Usd(r.CostUsd ?? 0)</span></li>
+                }
+            </ul>
+        }
+    </details>
+</section>
+
+@code {
+    private readonly HashSet<string> opened = [];
+
+    private WorkflowRunState Run => Workflow.Run;
+    private IReadOnlyList<RunRow> Runs => Run.Runs;
+    private List<TraceSpan> ToolSpans => Run.Spans.Where(s => s.Kind == "Tool" && !s.Id.EndsWith("-after")).ToList();
+    private List<TraceSpan> Approvals => Run.Spans.Where(s => s.Kind == "Approval").ToList();
+    private List<TraceSpan> RoutedSpans => Run.Spans.Where(s => s.Kind == "Handoff" || s.Name == "Prompt guard").ToList();
+
+    private static string Usd(decimal value) => value == 0 ? "$0.0000" : $"${value:0.0000}";
+    private static string Seconds(double? ms) => ms is not { } v ? "–" : v < 1000 ? $"{v:0} ms" : $"{v / 1000:0.0} seconds";
+
+    private void Toggle(string id) { if (!opened.Remove(id)) opened.Add(id); }
+
+    protected override void OnInitialized() => Run.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Run.Changed -= OnChanged;
+}

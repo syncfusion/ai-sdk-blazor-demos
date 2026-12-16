@@ -1,0 +1,43 @@
+@using System.Globalization
+@using Blazor.SampleBrowser.Services.Diagnostics
+
+@if (Run is null)
+{
+    <p class="sb-note">Run a request to see its audit summary.</p>
+}
+else
+{
+    <h3 class="sb-eyebrow">Audit summary · @Run.Id.ToUpperInvariant()</h3>
+    @if (Run.Eval is not { } report)
+    {
+        <p class="sb-note">@(Run.Status == ObsStatus.Running ? "Running…" : Run.Status == ObsStatus.Completed ? "Evaluating…" : "No evaluation: the run did not complete.")</p>
+    }
+    else
+    {
+        <p class="sb-note">The model asked, the SDK runner ran it, the sample handler did the work.</p>
+        <p class="sb-audit-row"><strong>Evaluation suite</strong> <span class="sb-note">AI SDK scorers and sample checks</span>
+            <span class="@(report.Passed ? "sb-ok" : "sb-error")">@(report.Passed ? "passed" : "failed") (@report.Overall.ToString("0.00", CultureInfo.InvariantCulture))</span></p>
+        <div class="sb-table-wrap">
+            <table class="sb-table">
+                <thead><tr><th>Test</th><th>Source</th><th>Expected</th><th>Actual</th><th>Result</th><th>Score</th></tr></thead>
+                <tbody>
+                    @foreach (var r in report.Results)
+                    {
+                        <tr>
+                            <td>@r.Label@(r.Critical ? " (critical)" : "")</td>
+                            <td>@(r.Source == "sdk" ? $"SDK: {r.ScorerId}" : "Sample check")</td>
+                            <td>@r.Expected</td>
+                            <td>@r.Actual@(r.Reason is not null ? $" — {r.Reason}" : "")</td>
+                            <td class="@(r.Passed ? "sb-ok" : "sb-error")">@(r.Passed ? "Passed" : "Failed")</td>
+                            <td>@r.Score.ToString("0.00", CultureInfo.InvariantCulture)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public ObsRun? Run { get; set; }
+}

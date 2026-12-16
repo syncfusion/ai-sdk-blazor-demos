@@ -1,0 +1,40 @@
+@inject ModelOptions Options
+
+<div class="sb-settings">
+    <label>Temperature (@ModelOptions.TemperatureMin–@ModelOptions.TemperatureMax)
+        <input type="number" min="@ModelOptions.TemperatureMin" max="@ModelOptions.TemperatureMax" step="0.1" value="@temperatureText"
+               @onchange="e => { temperatureText = e.Value?.ToString(); Apply(); }" aria-invalid="@(Problem("temperature") is not null)" aria-describedby="gs-temperature-error" />
+    </label>
+    @if (Problem("temperature") is { } t) { <p id="gs-temperature-error" class="sb-error" role="alert">@t</p> }
+    <label>Max output tokens (@ModelOptions.MaxTokensMin–@ModelOptions.MaxTokensMax)
+        <input type="number" min="@ModelOptions.MaxTokensMin" max="@ModelOptions.MaxTokensMax" step="@ModelOptions.MaxTokensStep" value="@maxTokensText"
+               @onchange="e => { maxTokensText = e.Value?.ToString(); Apply(); }" aria-invalid="@(Problem("maxOutputTokens") is not null)" aria-describedby="gs-max-error" />
+    </label>
+    @if (Problem("maxOutputTokens") is { } m) { <p id="gs-max-error" class="sb-error" role="alert">@m</p> }
+    <p class="sb-help">Used by every sample on the next run. An out-of-range value is rejected and the previous value is kept.</p>
+</div>
+
+@code {
+    private string? temperatureText, maxTokensText;
+    private IReadOnlyList<OptionProblem> problems = [];
+
+    protected override void OnInitialized() => Reset();
+
+    private void Reset()
+    {
+        temperatureText = Options.Current.Temperature.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        maxTokensText = Options.Current.MaxOutputTokens.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private string? Problem(string field) => problems.FirstOrDefault(p => p.Field == field)?.Message;
+
+    private void Apply()
+    {
+        problems = Options.TrySet(temperatureText, maxTokensText);
+        // TrySet applies both values or none: a rejected field keeps showing the text, the valid one is reset to the kept value.
+        if (problems.Count > 0 && problems.All(p => p.Field != "temperature"))
+            temperatureText = Options.Current.Temperature.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        if (problems.Count > 0 && problems.All(p => p.Field != "maxOutputTokens"))
+            maxTokensText = Options.Current.MaxOutputTokens.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+}

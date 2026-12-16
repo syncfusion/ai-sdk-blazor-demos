@@ -1,0 +1,106 @@
+@implements IDisposable
+@inject WorkflowHost Workflow
+
+@* The execution summary beside the conversation: status, duration, tool calls, tokens and the three steps of a request. It reads the
+   run state; it never changes it. Every value is rendered as text. *@
+<section class="sb-card sb-summary" aria-label="Execution summary">
+    <h2>Execution summary</h2>
+    <dl class="sb-facts">
+        <dt>Status</dt><dd><span class="sb-status" data-status="@Run.Status.ToString().ToLowerInvariant()">@StatusText</span></dd>
+        <dt>Duration</dt><dd>@(Run.Status == SummaryStatus.Idle ? "—" : $"{Run.ElapsedMs / 1000:0.0} seconds")</dd>
+        <dt>Tool calls</dt><dd>@(Run.Status == SummaryStatus.Idle ? "—" : $"{Run.ToolRuns} run · {Run.Approved} approved · {Run.Declined} declined{(Run.Expired > 0 ? $" · {Run.Expired} expired" : "")}")</dd>
+        <dt>Tokens</dt><dd>@(Run.InputTokens is null ? "—" : $"{Run.InputTokens + Run.OutputTokens:N0} total")</dd>
+    </dl>
+    <hr class="sb-rule" />
+    <div class="sb-agent-row">
+        <span class="sb-agent-icon" aria-hidden="true">@StateGlyph</span>
+        <strong>Assistant</strong>
+        <span class="sb-status" data-status="@Run.Status.ToString().ToLowerInvariant()">@AssistantState</span>
+        <span class="sb-agent-time">@Clock @DoneCount/@Run.Steps.Count</span>
+        @if (Run.Status is SummaryStatus.Running or SummaryStatus.Awaiting)
+        {
+            <button class="sb-btn secondary sb-stop" @onclick="OnStop"><span aria-hidden="true">✕</span> Stop</button>
+        }
+    </div>
+    <p class="sb-agent-activity">@Run.Activity@(Run.RunId.Length > 0 ? $" · {Run.RunId}" : "")</p>
+    <p class="sb-steps-count">@DoneCount of @Run.Steps.Count steps</p>
+    @if (Run.Status == SummaryStatus.Awaiting)
+    {
+        <div class="sb-notice" role="status">
+            <span>The assistant needs your approval to continue.</span>
+            <button type="button" class="sb-btn" @onclick="ReviewAsync">Review →</button>
+        </div>
+    }
+    <ol class="sb-steps sb-steps-icons">
+        @foreach (var step in Run.Steps)
+        {
+            <li data-state="@step.State.ToString().ToLowerInvariant()">
+                <span class="sb-step-icon" aria-hidden="true">@Glyph(step.State)</span>
+                <span class="sb-step-text">
+                    <span class="sb-step-label">@step.Label</span>
+                    @if (step.Detail.Length > 0) { <span class="sb-step-detail">@step.Detail</span> }
+                </span>
+                @if (step.DurationMs is { } ms) { <span class="sb-step-time">@(ms < 1000 ? $"{ms:0} ms" : $"{ms / 1000:0.0}s")</span> }
+                <span class="sb-sr"> (@step.State)</span>
+            </li>
+        }
+    </ol>
+    <p class="sb-sr" aria-live="polite">@StatusText</p>
+</section>
+
+@code {
+    private Timer? ticker;
+    private WorkflowRunState Run => Workflow.Run;
+
+    [Inject] private IJSRuntime Js { get; set; } = default!;
+
+    [Parameter] public EventCallback OnStop { get; set; }
+
+    private int DoneCount => Run.Steps.Count(s => s.State is StepState.Done or StepState.Declined or StepState.Skipped);
+
+    private string AssistantState => Run.Status switch
+    {
+        SummaryStatus.Idle => "Queued", SummaryStatus.Running => "Running", SummaryStatus.Awaiting => "Waiting for approval",
+        SummaryStatus.Completed => "Completed", SummaryStatus.Failed => "Failed", _ => "Stopped"
+    };
+
+    private string StateGlyph => Run.Status switch
+    {
+        SummaryStatus.Completed => "✓", SummaryStatus.Failed => "✕", SummaryStatus.Awaiting => "⌛", SummaryStatus.Running => "◔", _ => "○"
+    };
+
+    private string Clock => Run.Status == SummaryStatus.Idle ? "0:00" : $"{(int)(Run.ElapsedMs / 60000)}:{(int)(Run.ElapsedMs / 1000) % 60:00}";
+
+    private static string Glyph(StepState state) => state switch
+    {
+        StepState.Done => "✓", StepState.Active => "◔", StepState.Declined => "✕", StepState.Skipped => "–", _ => "○"
+    };
+
+    // The notice's Review link goes to the open approval card and focuses its first control.
+    private async Task ReviewAsync()
+    {
+        try { await Js.InvokeVoidAsync("sbFocus.review"); }
+        catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException) { }
+    }
+
+    private string StatusText => Run.Status switch
+    {
+        SummaryStatus.Idle => "Ready", SummaryStatus.Running => "Running", SummaryStatus.Awaiting => "Awaiting approval",
+        SummaryStatus.Completed => "Completed", SummaryStatus.Failed => "Failed", _ => "Stopped"
+    };
+
+    protected override void OnInitialized()
+    {
+        Run.Changed += OnChanged;
+        // The duration counts up five times a second while a run is open.
+        ticker = new Timer(_ => { if (Run.Status is SummaryStatus.Running or SummaryStatus.Awaiting) InvokeAsync(StateHasChanged); }, null, 200, 200);
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Run.Changed -= OnChanged;
+        ticker?.Dispose();
+    }
+}

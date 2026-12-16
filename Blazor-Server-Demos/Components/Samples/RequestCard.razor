@@ -1,0 +1,49 @@
+@* The "Select a request" card of the five fixed-request samples (TypeScript prompt-chips.ts and run-actions.ts): the only way to start a run.
+   There is no text input: a chosen request runs at once, the others are disabled until the run ends, and Stop shows while it runs. *@
+<section class="sb-request" aria-labelledby="@LabelId">
+    <div class="sb-request-head">
+        <h2 id="@LabelId">Select a request</h2>
+        <div class="sb-request-actions">
+            @if (Busy)
+            {
+                <button type="button" class="sb-icon-action danger" aria-label="Stop" title="Stop" @onclick="OnStop"><Icon Paths="@Icon.Stop" Size="20" /></button>
+            }
+            else if (HasRun)
+            {
+                @if (ShowClear) { <button type="button" class="sb-icon-action" aria-label="Clear" title="Clear" @onclick="OnClear"><Icon Paths="@Icon.Trash" Size="20" /></button> }
+                @if (ShowAgain) { <button type="button" class="sb-icon-action primary" aria-label="Try again" title="Try again" @onclick="OnAgain"><Icon Paths="@Icon.Refresh" Size="20" /></button> }
+            }
+        </div>
+    </div>
+    <div class="sb-request-chips" role="group" aria-label="Example requests">
+        @foreach (var item in Items)
+        {
+            var chosen = SelectedId == item.Id;
+            <button type="button" class="sb-request-chip @(chosen ? "is-selected" : "")" aria-pressed="@(SelectedId is null ? null : chosen.ToString().ToLowerInvariant())"
+                    disabled="@(Disabled || (Busy && !chosen) || (SelectedId is not null && !chosen && Busy))" @onclick="() => Choose(item)">@item.Label</button>
+        }
+    </div>
+    @if (!string.IsNullOrEmpty(Status)) { <p class="sb-request-status" role="status">@Status</p> }
+</section>
+
+@code {
+    public sealed record Item(string Id, string Label, string Prompt);
+
+    private static int counter;
+    private readonly string LabelId = "rq-" + Interlocked.Increment(ref counter);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
+    [Parameter] public string? SelectedId { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool HasRun { get; set; }
+    [Parameter] public bool ShowClear { get; set; } = true;
+    [Parameter] public bool ShowAgain { get; set; } = true;
+    [Parameter] public string? Status { get; set; }
+    [Parameter] public EventCallback<Item> OnSelect { get; set; }
+    [Parameter] public EventCallback OnStop { get; set; }
+    [Parameter] public EventCallback OnAgain { get; set; }
+    [Parameter] public EventCallback OnClear { get; set; }
+
+    private Task Choose(Item item) => Busy ? Task.CompletedTask : OnSelect.InvokeAsync(item);
+}

@@ -1,0 +1,30 @@
+@using Syncfusion.Blazor.DropDowns
+
+<SfDropDownList TValue="string" TItem="SbOption" DataSource="Items" Value="Value" ValueChanged="OnValue" Enabled="!Disabled"
+                CssClass="@("sb-dd " + Class)" PopupHeight="320px" PopupWidth="auto" Placeholder="@Placeholder"
+                ShowClearButton="false" AllowFiltering="false"
+                @attributes="Extra">
+    <DropDownListFieldSettings Value="Value" Text="Text" />
+    <DropDownListTemplates TItem="SbOption">
+        <ItemTemplate Context="o"><span class="sb-dd-row"><span class="sb-dd-text">@o.Text</span>@if (o.Value == Value) { <span class="sb-dd-check" aria-hidden="true">✓</span> }</span></ItemTemplate>
+    </DropDownListTemplates>
+</SfDropDownList>
+
+@code {
+    public sealed record SbOption(string Value, string Text);
+
+    [Parameter] public IReadOnlyList<SbOption> Items { get; set; } = [];
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string Class { get; set; } = "";
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Extra { get; set; }
+
+    private async Task OnValue(string v)
+    {
+        if (v is null || v == Value) return;
+        Value = v;
+        await ValueChanged.InvokeAsync(v);
+    }
+}

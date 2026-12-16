@@ -1,0 +1,20 @@
+<Project>
+  <ItemGroup Condition="'$(SkipSourceView)' != 'true'">
+    <!-- The Code tab shows this source; only the files SourceFiles.cs lists are ever read. -->
+    <None Include="$(MSBuildThisFileDirectory)Components\Layout\ProviderDialog.razor" CopyToOutputDirectory="PreserveNewest" Link="SourceView\Components\Layout\%(Filename)%(Extension)" />
+    <None Include="$(MSBuildThisFileDirectory)Components\Layout\AiAssistHost.razor" CopyToOutputDirectory="PreserveNewest" Link="SourceView\Components\Layout\%(Filename)%(Extension)" />
+    <None Include="$(MSBuildThisFileDirectory)Components\Samples\*.razor" CopyToOutputDirectory="PreserveNewest" Link="SourceView\Components\Samples\%(Filename)%(Extension)" />
+    <None Include="$(MSBuildThisFileDirectory)Services\**\*.cs" CopyToOutputDirectory="PreserveNewest" Link="SourceView\Services\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Syncfusion.Licensing" Version="*" />
+    <PackageReference Include="Syncfusion.AI.Contract" Version="*" />
+    <PackageReference Include="Syncfusion.AI.Core" Version="*" />
+    <PackageReference Include="Syncfusion.AI.Providers" Version="*" />
+    <PackageReference Include="Syncfusion.AI.Governance" Version="*" />
+    <PackageReference Include="Syncfusion.AI.Diagnostics" Version="*" />
+    <PackageReference Include="Syncfusion.Blazor.InteractiveChat" Version="*" />
+    <PackageReference Include="Syncfusion.Blazor.A2UI" Version="*" />
+    <PackageReference Include="Syncfusion.Blazor.Themes" Version="*" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,36 @@
+@using System.Globalization
+@using Blazor.SampleBrowser.Services.Diagnostics
+
+@if (Run is null)
+{
+    <p class="sb-note">Run a request to evaluate it. Evaluation tests then run against the answer and the run record.</p>
+}
+else if (Run.Status == ObsStatus.Running)
+{
+    <p class="sb-live" role="status">Running…</p>
+}
+else if (Run.Status != ObsStatus.Completed)
+{
+    <p class="sb-note">@(Run.Status == ObsStatus.Stopped ? "Run stopped. Evaluation not run." : "The run failed. Evaluation not run.")</p>
+}
+else if (Run.Eval is not { } report)
+{
+    <p class="sb-live" role="status">Evaluating…</p>
+}
+else
+{
+    <p class="@(report.Passed ? "sb-metrics" : "sb-error")" role="status"><strong>@(report.Passed ? "Passed" : "Failed")</strong> · score @report.Overall.ToString("0.00", CultureInfo.InvariantCulture) (threshold @report.Threshold.ToString("0.00", CultureInfo.InvariantCulture))</p>
+    <p>@report.Summary</p>
+    <div class="sb-tiles">
+        @foreach (var t in DiagnosticsEval.MetricTiles(report, Run.TotalTokens, Run.CostUsd, DiagnosticsEval.BuildTests(Run.Case)))
+        {
+            <div class="sb-tile @t.Tone"><span class="sb-note">@t.Label</span><strong>@t.Value</strong></div>
+        }
+    </div>
+    <button class="sb-btn secondary" @onclick="() => Rerun.InvokeAsync()">Re-run evaluation</button>
+}
+
+@code {
+    [Parameter] public ObsRun? Run { get; set; }
+    [Parameter] public EventCallback Rerun { get; set; }
+}

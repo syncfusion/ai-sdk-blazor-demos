@@ -1,0 +1,125 @@
+@using Syncfusion.Blazor.InteractiveChat
+@using Syncfusion.Blazor.Navigations
+@implements IDisposable
+
+@* The one AI AssistView of the browser. A turn is: the user's prompt, then one AssistResponse that the sample fills in order
+   (streamed text, tool and review cards). The prompts live in the caller, so leaving a tab and coming back keeps the conversation. *@
+<div class="sb-assist" aria-label="@Label">
+    <SfAIAssistView @ref="view" ID="@Id" Prompts="Prompts" PromptSuggestions="Suggestions" PromptPlaceholder="@Placeholder"
+                    EnableStreaming="true" ShowHeader="false" Height="100%"
+                    PromptRequested="OnPromptAsync" ResponseStopped="OnStopped" ToolUIBlock="ToolTemplate">
+        <ChildContent>
+            <AssistViews>
+                <AssistView>
+                    <BannerTemplate>
+                        <div class="sb-assist-banner">
+                            <div class="e-icons e-assistview-icon" aria-hidden="true"></div>
+                            <h2>@Title</h2>
+                            <p>@Hint</p>
+                        </div>
+                    </BannerTemplate>
+                </AssistView>
+            </AssistViews>
+            @if (ToolbarNew)
+            {
+                <AssistViewToolbar ItemClicked="OnToolbarClicked">
+                    <AssistViewToolbarItem Type="ItemType.Spacer"></AssistViewToolbarItem>
+                    <AssistViewToolbarItem IconCss="e-icons e-refresh" Tooltip="New conversation"></AssistViewToolbarItem>
+                </AssistViewToolbar>
+            }
+        </ChildContent>
+    </SfAIAssistView>
+</div>
+
+@code {
+    private SfAIAssistView? view;
+    private CancellationTokenSource? cts;
+    private DateTime lastFlush;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "sb-assist";
+    [Parameter] public string Label { get; set; } = "AI assistant";
+    [Parameter] public string Title { get; set; } = "AI Assistance";
+    [Parameter] public string Hint { get; set; } = "To get started, provide input or choose a suggestion.";
+    [Parameter] public string Placeholder { get; set; } = "Type a message…";
+    [Parameter, EditorRequired] public List<AssistViewPrompt> Prompts { get; set; } = [];
+    [Parameter] public List<string> Suggestions { get; set; } = [];
+    /// <summary>Runs one turn: fills the response in order. A throw is shown on that message only; Stop cancels the token.</summary>
+    [Parameter, EditorRequired] public Func<string, AssistResponse, CancellationToken, Task> Respond { get; set; } = default!;
+    [Parameter] public RenderFragment<ToolBlock>? Tool { get; set; }
+    [Parameter] public EventCallback OnNew { get; set; }
+    /// <summary>The AssistView's own refresh toolbar item; off when the page draws its own "New" button.</summary>
+    [Parameter] public bool ToolbarNew { get; set; } = true;
+    [Parameter] public EventCallback<bool> OnBusyChanged { get; set; }
+
+    public bool Busy { get; private set; }
+
+    /// <summary>Stops the running turn (the AssistView Stop button, the summary Stop button, a provider change).</summary>
+    public void Stop() => cts?.Cancel();
+
+    private RenderFragment<ToolUIBlockContext> ToolTemplate => context => builder =>
+    {
+        if (Tool is not null && context.Block is ToolBlock block) builder.AddContent(0, Tool(block));
+    };
+
+    private void OnStopped(object? args) => Stop();
+
+    private async Task OnToolbarClicked(AssistViewToolbarItemClickedEventArgs args)
+    {
+        if (args.Item.IconCss != "e-icons e-refresh") return;
+        await NewConversationAsync();
+    }
+
+    /// <summary>Clears the conversation (the "New" button).</summary>
+    public async Task NewConversationAsync()
+    {
+        Stop();
+        Prompts.Clear();
+        await OnNew.InvokeAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnPromptAsync(AssistViewPromptRequestedEventArgs args)
+    {
+        if (view is null) return;
+        var response = new AssistResponse();
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+        Busy = true;
+        await OnBusyChanged.InvokeAsync(true);
+        response.Changed = r => FlushAsync(r, force: false);
+        try
+        {
+            await Respond(args.Prompt, response, token);
+        }
+        catch (OperationCanceledException)
+        {
+            await response.AddNoticeAsync("Stopped.");
+        }
+        catch (Exception)
+        {
+            // The message shows the failure; the exception text is never rendered (a provider can echo a key fragment or a prompt).
+            await response.AddNoticeAsync("The assistant couldn't finish this response. Please try again.");
+        }
+        finally
+        {
+            Busy = false;
+            cts.Dispose();
+            cts = null;
+            await OnBusyChanged.InvokeAsync(false);
+        }
+        if (response.IsEmpty) await response.AddNoticeAsync("No answer was returned.");
+        await FlushAsync(response, force: true);
+    }
+
+    /// <summary>Text deltas arrive faster than the browser needs them; cards and the final update always go through.</summary>
+    private async Task FlushAsync(AssistResponse response, bool force)
+    {
+        if (view is null) return;
+        var now = DateTime.UtcNow;
+        if (!force && response.Blocks[^1] is TextBlock && (now - lastFlush).TotalMilliseconds < 40) return;
+        lastFlush = now;
+        await InvokeAsync(() => view.UpdateResponseAsync(string.Empty, response.Blocks.ToList()));
+    }
+
+    public void Dispose() => cts?.Cancel();
+}

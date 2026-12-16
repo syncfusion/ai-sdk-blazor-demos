@@ -1,0 +1,206 @@
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@implements IDisposable
+@inject WorkflowHost Workflow
+
+@* An in-chat review card (confirmation or review) of one paused tool call: data from the bank, a countdown to expiry, a primary
+   button held for 600 ms, one answer, then the outcome. A typed account number goes to the vault; only its sec_ reference is sent on. *@
+<section class="sb-card sb-review" aria-label="@Title" data-status="@State.Status">
+    <h3>@Title</h3>
+    @if (!State.IsOpen)
+    {
+        <p class="sb-review-outcome" role="status">@Outcome</p>
+    }
+    else
+    {
+        @if (State.Kind == "transfer")
+        {
+            <code class="sb-call">@CallLine</code>
+            <p class="sb-review-amount">@Money.Format(Cents)</p>
+        }
+        <dl class="sb-facts">
+            @if (Contact is { } c)
+            {
+                <dt>@(State.Kind == "transfer" ? "To" : "Contact")</dt><dd>@c.Name @c.Last4@(State.Kind == "transfer" ? "" : " · " + c.StatusText)</dd>
+            }
+            @if (State.Kind == "transfer")
+            {
+                @if (Note.Length > 0) { <dt>Note</dt><dd>@Note</dd> }
+                <dt>Balance after</dt><dd>@Money.Format(Long("balanceAfter"))</dd>
+            }
+        </dl>
+        @if (State.Kind == "transfer")
+        {
+            <p class="sb-review-limit">Daily limit @Money.Format(TransferRules.DailyLimit) · @Money.Format(Long("limit", "remainingAfter")) left after this</p>
+            @if (Contact?.CoolingOff == true) { <p class="sb-review-limit">New or changed contact: up to @Money.Format(Long("coolingOffLimit")) a day for 24 hours.</p> }
+        }
+        @if (State.Kind == "contactChoice")
+        {
+            <fieldset class="sb-choices">
+                <legend>Which contact?</legend>
+                @foreach (var option in Candidates)
+                {
+                    <label><input type="radio" name="@("pick-" + State.ToolCallId)" checked="@(selected == option.Id)" @onchange="() => selected = option.Id" /> @option.Name @option.Last4 · @option.StatusText</label>
+                }
+            </fieldset>
+        }
+        @if (State.Kind is "contactAdd")
+        {
+            <label>Name <input type="text" @bind="name" @bind:event="oninput" maxlength="80" autocomplete="off" /></label>
+        }
+        @if (State.Kind == "contactEdit")
+        {
+            <label>New name <input type="text" @bind="name" @bind:event="oninput" maxlength="80" autocomplete="off" /></label>
+        }
+        @if (NeedsAccount)
+        {
+            <label>Account number <input type="password" inputmode="numeric" @bind="account" @bind:event="oninput" maxlength="24" autocomplete="off" /></label>
+            <label>Confirm account number <input type="password" inputmode="numeric" @bind="confirm" @bind:event="oninput" maxlength="24" autocomplete="off" /></label>
+        }
+        @if (State.Kind == "contactDelete")
+        {
+            <p>Delete this contact? Past transfers stay in your history.</p>
+        }
+        @if (State.Kind != "transfer") { <code class="sb-call">@CallLine</code> }
+        @if (error is not null) { <p class="sb-error" role="alert">@error</p> }
+        <p class="sb-countdown" aria-live="off">Expires in @Countdown</p>
+        <div class="sb-actions">
+            <button class="sb-btn" disabled="@(!PrimaryReady)" @onclick="ApproveAsync">@Primary</button>
+            <button class="sb-btn secondary" @onclick="Decline">@(State.Kind == "transfer" ? "Cancel" : "Decline")</button>
+        </div>
+    }
+</section>
+
+@code {
+    private sealed record ContactView(string Id, string Name, string Last4, string StatusText, bool CoolingOff);
+
+    private static readonly Dictionary<string, string> Titles = new()
+    {
+        ["contactChoice"] = "Choose a contact", ["transfer"] = "Review transfer", ["contactAdd"] = "Add contact",
+        ["contactEdit"] = "Edit contact", ["contactDelete"] = "Delete contact"
+    };
+    private static readonly Dictionary<string, string> Primaries = new()
+    {
+        ["contactChoice"] = "Continue", ["transfer"] = "Confirm transfer", ["contactAdd"] = "Save contact",
+        ["contactEdit"] = "Save changes", ["contactDelete"] = "Delete contact"
+    };
+
+    private readonly DateTime shownAt = DateTime.UtcNow;
+    private Timer? ticker;
+    private string? selected, error;
+    private string name = "", account = "", confirm = "";
+
+    [Parameter, EditorRequired] public ReviewCardState State { get; set; } = default!;
+
+    private string Title => Titles.GetValueOrDefault(State.Kind, "Review");
+    private string Primary => Primaries.GetValueOrDefault(State.Kind, "Confirm");
+    private bool NeedsAccount => State.Kind == "contactAdd" || (State.Kind == "contactEdit" && State.Arguments.TryGetProperty("changeAccount", out var c) && c.ValueKind == JsonValueKind.True);
+    private string Countdown => FormatRemaining(State.ExpiresAt - DateTimeOffset.UtcNow);
+    private string Outcome => State.Status switch
+    {
+        "approved" => "Approved. The assistant is continuing.",
+        "expired" => "This request expired. Nothing was changed.",
+        _ => "Cancelled. Nothing was changed."
+    };
+
+    private bool PrimaryReady =>
+        (DateTime.UtcNow - shownAt).TotalMilliseconds >= 600 && State.Kind switch
+        {
+            "contactChoice" => selected is not null,
+            "contactAdd" => ContactRules.IsValidName(name.Trim()) && AccountOk,
+            "contactEdit" => (NeedsAccount ? AccountOk : ContactRules.IsValidName(name.Trim())),
+            _ => true
+        };
+
+    private bool AccountOk => ContactRules.IsValidAccount(ContactRules.StripSeparators(account)) && ContactRules.StripSeparators(account) == ContactRules.StripSeparators(confirm);
+
+    private string CallLine
+    {
+        get
+        {
+            var parts = State.Arguments.ValueKind == JsonValueKind.Object
+                ? State.Arguments.EnumerateObject().Where(p => p.Value.ValueKind != JsonValueKind.Null && p.Value.ToString() != "")
+                    .Select(p => p.Name + ": " + ArgumentText(p))
+                : [];
+            return State.ToolName + "({ " + string.Join(", ", parts) + " })";
+        }
+    }
+
+    // An account reference shows as sec_…, never as digits.
+    private static string ArgumentText(JsonProperty p) =>
+        p.Name.Contains("account", StringComparison.OrdinalIgnoreCase) && p.Value.ToString().StartsWith(Reviews.AccountRefPrefix)
+            ? "\"sec_\u2026\""
+            : p.Value.GetRawText();
+
+    private ContactView? Contact => View("contact") is { ValueKind: JsonValueKind.Object } c ? ToContact(c) : null;
+    private IEnumerable<ContactView> Candidates => View("candidates") is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray().Select(ToContact) : [];
+    private long Cents => Long("amount");
+    private string Note => View("note") is { ValueKind: JsonValueKind.String } n ? n.GetString() ?? "" : "";
+
+    private JsonElement? View(string property) => State.View.TryGetProperty(property, out var v) ? v : null;
+
+    private long Long(string property, string? inner = null)
+    {
+        if (!State.View.TryGetProperty(property, out var v)) return 0;
+        if (inner is not null && !v.TryGetProperty(inner, out v)) return 0;
+        return v.ValueKind == JsonValueKind.Number ? v.GetInt64() : 0;
+    }
+
+    private static ContactView ToContact(JsonElement c) =>
+        new(c.GetProperty("id").GetString() ?? "", c.GetProperty("name").GetString() ?? "", c.GetProperty("last4").GetString() ?? "",
+            c.GetProperty("statusText").GetString() ?? "", c.TryGetProperty("coolingOff", out var co) && co.ValueKind == JsonValueKind.True);
+
+    private static string FormatRemaining(TimeSpan span) =>
+        span <= TimeSpan.Zero ? "0:00" : $"{(int)span.TotalMinutes}:{span.Seconds:00}";
+
+    protected override void OnInitialized()
+    {
+        State.Changed += OnChanged;
+        foreach (var key in new[] { "name", "newName" })
+            if (name.Length == 0 && State.Arguments.ValueKind == JsonValueKind.Object && State.Arguments.TryGetProperty(key, out var given) && given.ValueKind == JsonValueKind.String)
+                name = given.GetString() ?? "";
+        if (State.IsOpen)
+        {
+            // One repaint a second for the countdown, and one when the 600 ms hold ends.
+            ticker = new Timer(_ => InvokeAsync(StateHasChanged), null, 650, 1000);
+        }
+    }
+
+    private void OnChanged()
+    {
+        ticker?.Dispose();
+        ticker = null;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ApproveAsync()
+    {
+        error = null;
+        var edits = new JsonObject();
+        if (State.Kind == "contactChoice") edits["selectedContactId"] = selected;
+        if (State.Kind == "contactAdd") edits["name"] = name.Trim();
+        if (State.Kind == "contactEdit" && !NeedsAccount) edits["newName"] = name.Trim();
+        if (NeedsAccount)
+        {
+            if (State.Kind == "contactAdd") edits["name"] = name.Trim();
+            var reference = Workflow.Vault(account);
+            if (reference is null) { error = ContactRules.InvalidAccountMessage; return; }
+            edits["accountRef"] = reference;
+            account = confirm = "";
+        }
+        if (!Workflow.Decide(State.ToolCallId, "approved", edits.Count > 0 ? edits : null))
+            State.Settle("expired");
+        await Task.CompletedTask;
+    }
+
+    private void Decline()
+    {
+        if (!Workflow.Decide(State.ToolCallId, "denied", null)) State.Settle("expired");
+    }
+
+    public void Dispose()
+    {
+        State.Changed -= OnChanged;
+        ticker?.Dispose();
+    }
+}

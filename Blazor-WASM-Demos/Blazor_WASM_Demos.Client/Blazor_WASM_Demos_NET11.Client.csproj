@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>Blazor.SampleBrowser</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The host serves the source files of the Code tab; the browser does not need a copy. -->
+    <SkipSourceView>true</SkipSourceView>
+  </PropertyGroup>
+
+  <Import Project="..\..\Blazor-Server-Demos\Browser.props" />
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.*" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.*" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The pages, the SDK services and the style sheet are the Blazor Server app's own files, so both apps stay the same. The AI SDK runs
+       in the browser; ProviderSession and ISourceFileStore are the two classes written again here, because they reach the host. -->
+  <ItemGroup>
+    <Compile Include="..\..\Blazor-Server-Demos\Services\**\*.cs" Exclude="..\..\Blazor-Server-Demos\Services\ProviderSession.cs" LinkBase="Services" />
+    <RazorComponent Include="..\..\Blazor-Server-Demos\Components\**\*.razor" Exclude="..\..\Blazor-Server-Demos\Components\App.razor;..\..\Blazor-Server-Demos\Components\Routes.razor"
+                    Link="Components\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\Blazor-Server-Demos\Components\**\*.cs" LinkBase="Components" />
+  </ItemGroup>
+
+  <!-- The style sheet and script of the Blazor Server app are copied into wwwroot before each build (the copies are not committed), so the
+       browser serves the same files from the host in development and in the published output. They are listed by name because they do not
+       exist yet when the project is first read. -->
+  <ItemGroup>
+    <Content Remove="wwwroot\css\browser.css;wwwroot\js\browser.js" />
+    <Content Include="wwwroot\css\browser.css;wwwroot\js\browser.js" />
+  </ItemGroup>
+  <Target Name="CopySharedWwwroot" BeforeTargets="BeforeBuild;BeforeRebuild">
+    <Copy SourceFiles="..\..\Blazor-Server-Demos\wwwroot\css\browser.css" DestinationFolder="wwwroot\css" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="..\..\Blazor-Server-Demos\wwwroot\js\browser.js" DestinationFolder="wwwroot\js" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

@@ -1,0 +1,48 @@
+@using System.Globalization
+@using Blazor.SampleBrowser.Services.Diagnostics
+
+@if (Run is null)
+{
+    <p class="sb-note">Run a request to see its tokens, cost and timing.</p>
+}
+else if (Run.Record is null)
+{
+    <p class="sb-note">@(Run.Status == ObsStatus.Running ? "Running…" : "No run record: the run did not finish.")</p>
+    @if (Run.Error is not null) { <p class="sb-error" role="alert">@Run.Error</p> }
+}
+else
+{
+    <div class="sb-tiles">
+        @foreach (var (label, value, hint) in Tiles())
+        {
+            <div class="sb-tile"><span class="sb-note">@label</span><strong>@value</strong>@if (hint is not null) { <span class="sb-note">@hint</span> }</div>
+        }
+    </div>
+    <dl class="sb-facts">
+        <dt>Trace id</dt><dd>@Run.TraceId</dd>
+        <dt>Run id</dt><dd>@Run.Record.Id</dd>
+        <dt>Provider</dt><dd>@(Model?.Provider ?? "Not reported")</dd>
+        <dt>Model</dt><dd>@(Model?.ModelId ?? "Not reported")</dd>
+    </dl>
+}
+
+@code {
+    [Parameter] public ObsRun? Run { get; set; }
+
+    private Syncfusion.AI.Contract.RunSpan? Model => Run?.Record?.Spans
+        .LastOrDefault(s => s.Kind == Syncfusion.AI.Contract.RunSpanKind.Model && s.State == Syncfusion.AI.Contract.RunSpanState.Ok);
+
+    private static string Secs(double? ms) => ms is null ? "Not reported" : ms < 1000 ? $"{ms:0} ms" : $"{(ms.Value / 1000).ToString("0.00", CultureInfo.InvariantCulture)} seconds";
+    private static string Count(int? n) => n?.ToString(CultureInfo.InvariantCulture) ?? "Not reported";
+
+    private IEnumerable<(string, string, string?)> Tiles()
+    {
+        var r = Run!;
+        yield return ("Prompt tokens", Count(r.InputTokens), null);
+        yield return ("Completion tokens", Count(r.OutputTokens), null);
+        yield return ("Total tokens", Count(r.TotalTokens), null);
+        yield return ("Estimated cost", r.CostUsd is { } c ? $"${c.ToString("0.0000", CultureInfo.InvariantCulture)}" : "n/a", r.CostUsd is null ? "No sample price" : null);
+        yield return ("Elapsed", Secs(r.DurationMs), null);
+        yield return ("First token", Secs(r.TtftMs), null);
+    }
+}

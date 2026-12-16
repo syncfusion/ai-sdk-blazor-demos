@@ -1,0 +1,168 @@
+@inject ProviderSession Session
+@inject IJSRuntime Js
+
+@if (open)
+{
+    <div class="sb-backdrop">
+        <div class="sb-dialog" @ref="panel" role="dialog" aria-modal="true" aria-labelledby="pd-title" tabindex="-1" @onkeydown="OnKey">
+            <div class="sb-dialog-head"><h2 id="pd-title">AI provider settings</h2><button type="button" class="sb-eye" @onclick="Close" aria-label="Close">✕</button></div>
+            @if (Session.Current is { } c)
+            {
+                <p class="sb-banner ok" role="status">Connected to @c.Info.Provider (@c.Info.Model)@(c.Info.KeyHint.Length > 0 ? $", key {c.Info.KeyHint}" : "").</p>
+            }
+            else
+            {
+                <p class="sb-banner" role="status">No provider connected. Samples need one to run.</p>
+            }
+            <p class="sb-help">Your key is verified with a short test call and kept in server memory for this session. It is never sent back to the browser.</p>
+
+            @if (serverProviders.Count > 0)
+            {
+                <label>Use a provider configured on this server
+                    <SbSelect Items="ServerOptions" @bind-Value="serverId" aria-label="Use a provider configured on this server" />
+                </label>
+            }
+            @if (serverId.Length == 0)
+            {
+                <label>Provider
+                    <SbSelect Items="KindOptions" @bind-Value="body.Kind" aria-label="Provider" />
+                </label>
+                @if (body.Kind == "azure")
+                {
+                    <label>Endpoint <input @bind="body.Endpoint" placeholder="https://your-resource.openai.azure.com" /></label>
+                    @Err("endpoint")
+                }
+                @if (body.Kind == "bedrock")
+                {
+                    <label>Access key ID <input @bind="body.AccessKeyId" autocomplete="off" /></label>
+                    @Err("accessKeyId")
+                    <label>Secret access key <input type="password" @bind="body.SecretAccessKey" autocomplete="off" /></label>
+                    @Err("secretAccessKey")
+                    <label>Region <input @bind="body.Region" placeholder="us-east-1" /></label>
+                    @Err("region")
+                }
+                else
+                {
+                    <label>API key
+                        <span class="sb-secret">
+                            <input type="@(showKey ? "text" : "password")" @bind="body.ApiKey" autocomplete="off" placeholder="Paste your API key" />
+                            <button type="button" class="sb-eye" @onclick="() => showKey = !showKey" aria-label="@(showKey ? "Hide API key" : "Show API key")" aria-pressed="@showKey"><Icon Paths="@Icon.Eye" Size="18" /></button>
+                        </span>
+                    </label>
+                    @Err("apiKey")
+                }
+                <label>@(body.Kind == "azure" ? "Deployment name" : "Model") <input @bind="body.Model" /></label>
+                @Err("model")
+                <label>Fallback model (optional)
+                    <input @bind="body.FallbackModel" placeholder="Optional, same provider and key" autocomplete="off" aria-describedby="pd-fallback-help" />
+                </label>
+                <p id="pd-fallback-help" class="sb-help">Used by Providers, model switching, and fallback when the primary model fails.</p>
+            }
+            <p class="sb-help">Supports tool calling and structured JSON output.</p>
+            @Err("banner")
+            <div class="sb-actions">
+                <button class="sb-btn ghost" @onclick="Clear">Clear</button>
+                <button class="sb-btn ghost" @onclick="Close">Cancel</button>
+                <button class="sb-btn" @onclick="ConnectAsync" disabled="@busy">@(busy ? "Verifying…" : "Connect")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool open, busy, showKey;
+    private static readonly SbSelect.SbOption[] KindOptions =
+        [new("azure", "Azure OpenAI"), new("openai", "OpenAI"), new("anthropic", "Anthropic"), new("gemini", "Google Gemini"), new("bedrock", "AWS Bedrock")];
+    private IReadOnlyList<SbSelect.SbOption> ServerOptions =>
+        [new("", "Enter my own key"), .. serverProviders.Select(p => new SbSelect.SbOption(p.Id, $"{p.Label} (this server)"))];
+    private string serverId = "";
+    private readonly ConnectBody body = new() { Kind = "azure", ApiVersion = "2024-10-21" };
+    private IReadOnlyList<FieldError> errors = [];
+    private IReadOnlyList<ServerProvider> serverProviders = [];
+
+    private ElementReference panel;
+    private bool focusPending;
+
+    public void Open()
+    {
+        serverProviders = Session.ServerProviders();
+        errors = [];
+        open = true;
+        focusPending = true;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (open && focusPending)
+        {
+            focusPending = false;
+            try { await Js.InvokeVoidAsync("sbDialog.open", panel); }
+            catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException) { }
+        }
+    }
+
+    private string? Problem(string field) =>
+        errors.FirstOrDefault(e => e.Field == field)?.Message;
+
+    private RenderFragment Err(string field) => builder =>
+    {
+        var message = Problem(field);
+        if (message is null) return;
+        builder.OpenElement(0, "p");
+        builder.AddAttribute(1, "class", "sb-error");
+        builder.AddAttribute(2, "role", "alert");
+        builder.AddContent(3, message);
+        builder.CloseElement();
+    };
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") Close();
+    }
+
+    private void Close()
+    {
+        open = false;
+        _ = CloseJsAsync();
+    }
+
+    private async Task CloseJsAsync()
+    {
+        try { await Js.InvokeVoidAsync("sbDialog.close"); }
+        catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException) { }
+    }
+
+    // Clear drops the connection (if any) and empties the form, like the TypeScript dialog.
+    private async Task Clear()
+    {
+        body.ApiKey = body.SecretAccessKey = null;
+        showKey = false;
+        errors = [];
+        if (Session.Current is null) return;
+        Session.Disconnect();
+        Close();
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task ConnectAsync()
+    {
+        errors = [];
+        busy = true;
+        try
+        {
+            var request = serverId.Length > 0 ? new ConnectBody { ServerProviderId = serverId } : body;
+            var outcome = await Session.ConnectAsync(request, CancellationToken.None);
+            errors = outcome.Errors;
+            if (outcome.Info is not null)
+            {
+                body.ApiKey = body.SecretAccessKey = null;
+                Close();
+                await OnChanged.InvokeAsync();
+            }
+        }
+        finally { busy = false; }
+    }
+}

@@ -1,0 +1,121 @@
+@page "/{SampleId}"
+@page "/{SampleId}/{Tab}"
+@implements IDisposable
+@inject WorkflowHost Workflow
+
+@if (sample is not null)
+{
+    <PageTitle>@sample.Title</PageTitle>
+    <div class="sb-head">
+        <h1>@sample.Title</h1>
+        <p class="sb-lead">@sample.Description</p>
+        <div class="sb-tabs" role="tablist" aria-label="@sample.Title">
+            @foreach (var t in tabs)
+            {
+                <a role="tab" class="sb-tab @(t.Id == tab ? "active" : "")" aria-selected="@(t.Id == tab)" href="@($"{sample.Id}/{t.Id}")">@t.Label</a>
+            }
+        </div>
+    </div>
+    <section class="sb-panel" role="tabpanel">
+      <ErrorBoundary @key="@($"{sample.Id}/{tab}")">
+        <ChildContent>
+        @switch (tab)
+        {
+            case "demo" when sample.Id == "generation":
+                <GenerationDemo />
+                break;
+            case "demo" when sample.Id == "tools-approval":
+                <ToolsApprovalDemo />
+                break;
+            case "options" when sample.Id == "tools-approval":
+                <ToolsOptions />
+                break;
+            case "app" when sample.Id == "ai-workflow":
+                <BankingApp />
+                break;
+            case "assistant" when sample.Id == "ai-workflow":
+                <WorkflowAssistant />
+                break;
+            case "timeline" when sample.Id == "ai-workflow":
+                <RunTimeline />
+                break;
+            case "options" when sample.Id == "ai-workflow":
+                <WorkflowOptions />
+                break;
+            case "demo" when sample.Id == "models-fallback":
+                <FallbackDemo />
+                break;
+            case "options" when sample.Id == "models-fallback":
+                <FallbackOptions />
+                break;
+            case "demo" when sample.Id == "structured-output":
+                <StructuredDemo />
+                break;
+            case "options" when sample.Id == "structured-output":
+                <StructuredOptions />
+                break;
+            case "demo" when sample.Id == "diagnostics":
+                <DiagnosticsDemo />
+                break;
+            case "options" when sample.Id == "diagnostics":
+                <DiagnosticsOptions />
+                break;
+            case "code":
+                <CodeTab SampleId="@sample.Id" />
+                break;
+            case "api":
+                <ApiTab SampleId="@sample.Id" />
+                break;
+            case "options":
+                <GenerationOptions />
+                break;
+            default:
+                <p class="sb-note">This sample is not migrated to Blazor yet. See docs/gap-report.md.</p>
+                break;
+        }
+        </ChildContent>
+        <ErrorContent>
+            <p class="sb-note" role="alert">This panel failed to render. The rest of the page still works; try another tab.</p>
+        </ErrorContent>
+      </ErrorBoundary>
+    </section>
+}
+else
+{
+    <PageTitle>Sample not found</PageTitle>
+    <h1>Sample not found</h1>
+    <p class="sb-note">There is no sample named "@SampleId". <a href="/">Back to the catalog</a></p>
+}
+
+@code {
+    [Parameter] public string SampleId { get; set; } = "";
+    [Parameter] public string? Tab { get; set; }
+
+    private SampleInfo? sample;
+    private string tab = "";
+    private IReadOnlyList<TabInfo> tabs = [];
+
+    private string? visiting;
+
+    // Leaving the All functionalities sample ends the visit: the next visit starts with a new bank and an empty conversation.
+    private void EndVisit()
+    {
+        if (visiting == "ai-workflow") Workflow.Reset(fresh: true);
+    }
+
+    public void Dispose() => EndVisit();
+
+    protected override void OnParametersSet()
+    {
+        if (visiting != SampleId) EndVisit();
+        visiting = SampleId;
+        sample = SampleCatalog.Find(SampleId);
+        if (sample is null)
+        {
+            return;
+        }
+        tabs = SampleTabs.For(sample.Id);
+        // An unknown tab shows the first tab in place; no navigation, so no NavigationException in prerender or the circuit.
+        tab = SampleTabs.Resolve(sample.Id, Tab).TabId;
+    }
+}

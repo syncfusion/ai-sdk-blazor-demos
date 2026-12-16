@@ -1,0 +1,176 @@
+@implements IDisposable
+@using System.Text.Json
+@using Blazor.SampleBrowser.Services.ToolsApproval
+@inject ToolsApprovalService Tools
+@inject ProviderSession Session
+
+<div class="sb-gen">
+    <RequestCard Items="Items" SelectedId="@chosen" Busy="running" HasRun="@(chosen is not null)" OnSelect="Start" OnStop="Stop" OnAgain="RunAsync" OnClear="Clear" />
+    @if (Session.Current is null)
+    {
+        <p class="sb-banner" role="status">Connect an AI provider to run this sample.</p>
+    }
+    <div class="sb-gen-panel">
+        @if (chosen is not null)
+        {
+            <div class="sb-gen-thread">
+                <div class="sb-bubble-user">@BubbleText</div>
+                @if (running && cards.Count == 0 && answer.Length == 0)
+                {
+                    <p class="sb-checking"><span class="sb-typing" aria-hidden="true"><i></i></span> @status</p>
+                }
+                @foreach (var card in cards)
+                {
+                    <section class="sb-approval" aria-label="Approval for @card.ToolName">
+                        <div class="sb-approval-head">
+                            <Icon Paths="@Icon.Shield" Size="28" />
+                            <div>
+                                <h3>Tool: @card.ToolName</h3>
+                                <p>Permission policy: @card.Policy@(card.Scope is null ? "" : $" ({card.Scope})")</p>
+                            </div>
+                            <span class="sb-badge risk">High risk</span>
+                        </div>
+                        <h4>Why</h4>
+                        <p>SDK paused execution before invoking the tool handler.</p>
+                        <h4>Preview</h4>
+                        <pre>@card.Input</pre>
+                        @if (card.State == "pending")
+                        {
+                            <p class="sb-metrics" role="timer">Expires in @Remaining(card)</p>
+                            <div class="sb-actions">
+                                <button class="sb-btn" @onclick="() => Approve(card)">Approve</button>
+                                <button class="sb-btn secondary" @onclick="() => Decline(card)">Decline</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="sb-approval-settled @card.State">@(card.State == "approved" ? "✓ " : "")@Label(card.State)</p>
+                        }
+                    </section>
+                }
+                @foreach (var o in outcomes.Where(o => o.Kind is not "ran"))
+                {
+                    <p class="sb-error" role="status">@o.Text</p>
+                }
+                @if (answer.Length > 0) { <div class="sb-gen-reply">@((MarkupString)MarkdownLite.ToHtml(answer))</div> }
+                @if (error is not null) { <p class="sb-error" role="alert">@error</p> }
+            </div>
+        }
+        else
+        {
+            <p class="sb-note">Choose a request to see the SDK check permissions and ask for approval.</p>
+        }
+    </div>
+    <div class="sb-live" aria-live="polite">@status</div>
+</div>
+
+@code {
+    private sealed class Card
+    {
+        public string RunId = "", ToolCallId = "", ToolName = "", Input = "", Policy = "", State = "pending";
+        public string? Scope;
+        public DateTimeOffset ExpiresAt;
+    }
+
+    private static readonly IReadOnlyList<RequestCard.Item> Items =
+    [
+        new("refund", "Refund $45 on ORD-88421 (asks for approval)", "Issue a $45.00 refund for order #ORD-88421 and notify the billing channel."),
+        new("address", "Change address for #84920 (asks for approval)", "Change the delivery address for order #84920 to 742 Evergreen Terrace, Portland, OR 97201"),
+        new("lookup", "Look up order #84920 (read-only, no approval)", "Look up order #84920")
+    ];
+
+    private string? chosen;
+    private string BubbleText => Items.FirstOrDefault(i => i.Id == chosen)?.Label.Split(" (")[0] ?? prompt;
+    private Task Start(RequestCard.Item item) { chosen = item.Id; prompt = item.Prompt; return RunAsync(); }
+    private void Clear() { chosen = null; prompt = ""; cards.Clear(); outcomes.Clear(); answer = ""; error = null; status = ""; }
+
+    private readonly List<Card> cards = [];
+    private readonly List<ToolsUpdate> outcomes = [];
+    private string prompt = "", answer = "", status = "";
+    private string? error;
+    private bool running;
+    private CancellationTokenSource? cts;
+    private PeriodicTimer? ticker;
+
+    protected override void OnInitialized() => Tools.Reset();
+
+    private static string Label(string state) => state switch
+    {
+        "approved" => "Approved", "declined" => "Declined", "expired" => "Expired", "cancelled" => "Stopped", _ => state
+    };
+
+    // The preview shows the tool arguments as indented JSON, with sensitive fields already masked.
+    private static string Pretty(string masked)
+    {
+        try { return JsonSerializer.Serialize(JsonDocument.Parse(masked).RootElement, new JsonSerializerOptions { WriteIndented = true }); }
+        catch (JsonException) { return masked; }
+    }
+
+    private static string Remaining(Card card)
+    {
+        var left = card.ExpiresAt - DateTimeOffset.UtcNow;
+        return left <= TimeSpan.Zero ? "0:00" : $"{(int)left.TotalMinutes}:{left.Seconds:00}";
+    }
+
+    private async Task Tick()
+    {
+        ticker = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        while (await ticker.WaitForNextTickAsync())
+            if (cards.Any(c => c.State == "pending")) await InvokeAsync(StateHasChanged);
+    }
+
+    private void Stop() => cts?.Cancel();
+
+    private void Approve(Card card) => Decide(card, "approved");
+    private void Decline(Card card) => Decide(card, "declined");
+
+    private void Decide(Card card, string decision)
+    {
+        if (Tools.Decide(card.RunId, card.ToolCallId, decision)) card.State = decision;
+    }
+
+    private async Task RunAsync()
+    {
+        cards.Clear(); outcomes.Clear(); answer = ""; error = null;
+        running = true; status = "Checking permissions…";
+        cts = new CancellationTokenSource();
+        _ = Tick();
+        try
+        {
+            await foreach (var u in Tools.RunAsync(new(prompt, null, null), cts.Token))
+            {
+                switch (u.Type)
+                {
+                    case "status": status = u.Text ?? ""; break;
+                    case "text": answer += u.Text; break;
+                    case "approval":
+                        cards.Add(new Card { RunId = u.RunId!, ToolCallId = u.ToolCallId!, ToolName = u.ToolName!, Input = Pretty(ToolsMasking.Mask(u.InputJson ?? "")),
+                            Policy = u.PolicyLabel ?? "", Scope = u.Scope, ExpiresAt = u.ExpiresAt ?? DateTimeOffset.UtcNow });
+                        break;
+                    case "outcome":
+                        outcomes.Add(u);
+                        if (cards.LastOrDefault(c => c.ToolName == u.ToolName && c.State == "pending") is { } open && u.Kind is "expired") open.State = "expired";
+                        break;
+                    case "done":
+                        status = u.Status == "failed" ? "Failed" : "Done";
+                        if (u.Status == "failed") error = u.Text;
+                        break;
+                }
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            foreach (var c in cards.Where(c => c.State == "pending")) c.State = "cancelled";
+            status = "Stopped";
+        }
+        finally
+        {
+            running = false;
+            ticker?.Dispose(); ticker = null;
+            cts?.Dispose(); cts = null;
+        }
+    }
+
+    public void Dispose() { cts?.Cancel(); ticker?.Dispose(); }
+}

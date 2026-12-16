@@ -1,0 +1,125 @@
+@implements IDisposable
+@using Blazor.SampleBrowser.Services.Diagnostics
+@inject DiagnosticsRunService Diag
+@inject ProviderSession Provider
+
+<div class="sb-diag">
+    <div class="sb-diag-main">
+        @if (Provider.Current is null)
+        {
+            <p class="sb-banner" role="status">Connect an AI provider to run this sample. Use the AI provider button in the header.</p>
+        }
+        <RequestCard Items="Items" SelectedId="@chosen" Busy="busy" HasRun="@(chosen is not null)" ShowAgain="false" OnSelect="StartAsync" OnStop="Stop" OnClear="ClearAll" Status="@status" />
+        @if (chosen is not null)
+        {
+            <section class="sb-gen-panel" aria-label="Response">
+                <div class="sb-bubble-user">@PromptText</div>
+                @if (busy && answer.Length == 0) { <span class="sb-typing" aria-hidden="true"><i></i><i></i><i></i></span> }
+                @if (answer.Length > 0) { <div class="sb-gen-reply">@((MarkupString)MarkdownLite.ToHtml(answer))@if (busy) {<span class="sb-caret" aria-hidden="true"></span>}</div> }
+            </section>
+        }
+        @if (error is not null) { <p class="sb-error" role="alert">@error</p> }
+    </div>
+    <aside class="sb-diag-aside">
+        <details class="sb-card sb-fold" open>
+            <summary><h2>Response metrics</h2></summary>
+            <ErrorBoundary><ChildContent><DiagMetrics Run="Diag.Selected" /></ChildContent>
+                <ErrorContent><p class="sb-error" role="alert">This panel could not be shown.</p></ErrorContent></ErrorBoundary>
+        </details>
+        <details class="sb-card sb-fold" open>
+            <summary><h2>Evaluation outcome</h2></summary>
+            <ErrorBoundary><ChildContent><DiagEval Run="Diag.Selected" Rerun="RerunEvalAsync" /></ChildContent>
+                <ErrorContent><p class="sb-error" role="alert">This panel could not be shown.</p></ErrorContent></ErrorBoundary>
+        </details>
+        <details class="sb-card sb-fold" open>
+            <summary><h2>Execution tracing</h2></summary>
+            <ErrorBoundary><ChildContent><DiagTrace Run="Diag.Selected" /></ChildContent>
+                <ErrorContent><p class="sb-error" role="alert">This panel could not be shown.</p></ErrorContent></ErrorBoundary>
+        </details>
+        <details class="sb-card sb-fold" open>
+            <summary><h2>Cost and runs</h2></summary>
+            <ErrorBoundary><ChildContent><DiagSummary Runs="Diag.Runs" Selected="Diag.Selected" OnSelect="SelectRun" /></ChildContent>
+                <ErrorContent><p class="sb-error" role="alert">This panel could not be shown.</p></ErrorContent></ErrorBoundary>
+        </details>
+        <details class="sb-card sb-fold" open>
+            <summary><h2>Audit summary</h2></summary>
+            <ErrorBoundary><ChildContent><DiagAudit Run="Diag.Selected" /></ChildContent>
+                <ErrorContent><p class="sb-error" role="alert">This panel could not be shown.</p></ErrorContent></ErrorBoundary>
+        </details>
+    </aside>
+</div>
+
+@code {
+    private static readonly IReadOnlyList<RequestCard.Item> Items = [.. EvalCases.All.Select(c => new RequestCard.Item(c.Id, c.Label, c.Prompt))];
+
+    private CancellationTokenSource? cts;
+    private string? chosen, error, status;
+    private string answer = "";
+    private bool busy;
+
+    protected override void OnInitialized()
+    {
+        Provider.Changed += OnProviderChanged;
+        Diag.Changed += OnChanged;
+    }
+
+    private string PromptText => Items.FirstOrDefault(i => i.Id == chosen)?.Prompt ?? "";
+
+    private void SelectRun(ObsRun run) { Diag.Selected = run; Diag.Notify(); }
+
+    private void Stop() => cts?.Cancel();
+
+    private void ClearAll()
+    {
+        chosen = null; answer = ""; error = status = null;
+        Diag.Clear();
+    }
+
+    private async Task StartAsync(RequestCard.Item item)
+    {
+        chosen = item.Id; answer = ""; error = null; busy = true; status = "Running…";
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+        ObsRun? run = null;
+        try
+        {
+            run = await Diag.RunAsync(item.Prompt, async delta => { answer += delta; await InvokeAsync(StateHasChanged); }, token);
+            if (run.Status == ObsStatus.Failed) error = run.Error ?? "The request failed. Please try again.";
+            else if (run.Status == ObsStatus.Completed)
+            {
+                status = "Evaluating…";
+                await InvokeAsync(StateHasChanged);
+                try { await Diag.EvaluateAsync(run, token); }
+                catch (OperationCanceledException) { }
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException) { error = "The request failed. Please try again."; }
+        finally
+        {
+            Diag.Settle(run ?? Diag.Runs.FirstOrDefault());
+            busy = false;
+            status = run?.Status switch { ObsStatus.Completed => run.Eval is { } e
+                ? $"Stream complete. Evaluation {(e.Passed ? "passed" : "failed")}, score {e.Overall.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}. {e.Summary}"
+                : "Stream complete",
+                ObsStatus.Stopped => "Stopped", _ => null };
+            cts?.Dispose(); cts = null;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RerunEvalAsync()
+    {
+        if (Diag.Selected is { } run) await Diag.EvaluateAsync(run);
+    }
+
+    private void OnProviderChanged() => InvokeAsync(() => { Stop(); StateHasChanged(); });
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Provider.Changed -= OnProviderChanged;
+        Diag.Changed -= OnChanged;
+        Stop();
+    }
+}
