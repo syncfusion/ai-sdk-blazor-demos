@@ -1,0 +1,331 @@
+@using static Blazor.SampleBrowser.Services.AiWorkflow.Money
+@using Syncfusion.Blazor.BarcodeGenerator
+@inject WorkflowHost Workflow
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+
+@* App tab: the banking app (TypeScript banking-app.ts and pages.ts). Its pages read the same in-memory bank as the assistant tools. *@
+<div class="bkapp">
+    <nav class="bkapp-nav" aria-label="Banking">
+        <div class="bkapp-user">
+            <span class="bk-avatar" aria-hidden="true">@Initials(Bank.Account.HolderName)</span>
+            <div class="bkapp-who"><strong>@Bank.Account.HolderName</strong><small>Account @Last4(ContactRules.StripSeparators(Bank.Account.AccountNumber))</small></div>
+        </div>
+        @foreach (var (id, label, icon) in Pages)
+        {
+            <button type="button" class="bkapp-link" aria-current="@(page == id ? "page" : null)" @onclick="() => Go(id)"><Icon Paths="@icon" Size="20" /><span>@label</span></button>
+        }
+    </nav>
+    <div class="bkapp-main">
+        @switch (page)
+        {
+            case "home":
+                <section class="bk-page" aria-label="Home">
+                    <h2 class="sb-sr">Home</h2>
+                    <section class="bk-card bk-balance" aria-label="Account balance">
+                        <div class="bk-balance-top"><span>Available balance</span></div>
+                        <div class="bk-balance-amount">
+                            <strong aria-live="polite">@(hidden ? "$ ••••••" : Format(Bank.Account.Balance))</strong>
+                            <button type="button" class="bk-balance-toggle" aria-pressed="@(hidden ? "true" : "false")" aria-label="@(hidden ? "Show balance" : "Hide balance")" @onclick="() => hidden = !hidden">@(hidden ? "Show" : "Hide")</button>
+                        </div>
+                        <div class="bk-balance-bottom"><span>Account @Last4(ContactRules.StripSeparators(Bank.Account.AccountNumber))</span><span class="bk-active"><i aria-hidden="true"></i>Active</span></div>
+                        <p class="bk-note">Daily transfer limit @Format(limit.Limit) · @Format(limit.Remaining) left today</p>
+                    </section>
+                    <div class="bk-actions">
+                        <button type="button" class="bk-action" @onclick='() => Go("send")'><Icon Paths="@Icon.SendMoney" /><span>Send</span></button>
+                        <button type="button" class="bk-action" @onclick='() => Go("receive")'><Icon Paths="@Icon.ReceiveMoney" /><span>Receive</span></button>
+                        <button type="button" class="bk-action" @onclick='() => Go("history")'><Icon Paths="@Icon.Clock" /><span>History</span></button>
+                        <button type="button" class="bk-action" @onclick="AskAssistant"><Icon Paths="@Icon.Chat" /><span>Ask the assistant</span></button>
+                    </div>
+                    <section class="bk-card" aria-label="Recent transactions">
+                        <div class="bk-card-head"><div class="bk-card-title">Recent transactions</div><button type="button" class="bk-link" @onclick='() => Go("history")'>See all</button></div>
+                        <ul class="bk-rows">@foreach (var t in Bank.Transactions.Take(5)) { @TxRow(t) }</ul>
+                    </section>
+                </section>
+                break;
+            case "send":
+                <section class="bk-page" aria-label="Send money">
+                    <h2 class="sb-sr">Send money</h2>
+                    <h3 class="bk-section-title">Recent Recipients</h3>
+                    <div class="bk-recipients" role="radiogroup" aria-label="Recent recipients">
+                        <button type="button" class="bk-recipient" role="radio" aria-checked="@(selected == "" ? "true" : "false")" tabindex="@(selected == "" ? 0 : -1)" @onclick='() => Select("")'>
+                            <span class="bk-recipient-add" aria-hidden="true">+</span><span class="bk-recipient-name">New Contact</span><span class="bk-recipient-sub">Add details</span>
+                        </button>
+                        @foreach (var c in Bank.Contacts)
+                        {
+                            <button type="button" class="bk-recipient" role="radio" aria-checked="@(selected == c.Id ? "true" : "false")" tabindex="@(selected == c.Id ? 0 : -1)" @onclick="() => Select(c.Id)">
+                                <span class="bk-avatar" aria-hidden="true">@Initials(c.Name)</span>
+                                <span class="bk-recipient-name">@c.Name</span>
+                                <span class="bk-recipient-sub">@Masked(c.AccountNumber)</span>
+                                <span class="bk-recipient-status is-@c.Status">@StatusText[c.Status]</span>
+                            </button>
+                        }
+                    </div>
+                    <form class="bk-card bk-form" @onsubmit="SubmitSend">
+                        <input class="bk-input" type="text" autocomplete="off" inputmode="numeric" placeholder="Recipient account or mobile number" aria-label="Recipient account or mobile number" disabled="@(chosen is not null)" value="@(chosen is null ? draftAccount : shownAccount)" @oninput="e => draftAccount = e.Value?.ToString() ?? string.Empty" />
+                        <input class="bk-input" type="text" autocomplete="off" placeholder="Recipient full name" aria-label="Recipient full name" disabled="@(chosen is not null)" value="@(chosen is null ? draftName : shownName)" @oninput="e => draftName = e.Value?.ToString() ?? string.Empty" />
+                        <div class="bk-amount">
+                            <input class="bk-input @(AmountError.Length > 0 ? "is-invalid" : "")" type="text" inputmode="decimal" autocomplete="off" placeholder="Transfer amount" aria-label="Transfer amount" aria-invalid="@(AmountError.Length > 0)" value="@amountText" @oninput="e => amountText = e.Value?.ToString() ?? string.Empty" />
+                            @if (AmountError.Length > 0) { <p class="bk-error" role="alert">@AmountError</p> }
+                        </div>
+                        <div class="bk-balance-row">
+                            <span class="bk-muted">Available balance: @Format(Bank.Account.Balance) · @Format(limit.Remaining) left today</span>
+                            <span class="bk-quick">
+                                @if (AmountError.Length == 0 && (AmountCents ?? 0) + 10_000 <= MaxCents) { <button type="button" class="bk-small" @onclick="() => SetAmount((AmountCents ?? 0) + 10_000)">+$100</button> }
+                                @if (MaxCents > 0) { <button type="button" class="bk-small" @onclick="() => SetAmount(MaxCents)">MAX</button> }
+                            </span>
+                        </div>
+                        <input class="bk-input" type="text" autocomplete="off" maxlength="60" placeholder="Note / description (optional)" aria-label="Note / description (optional)" @bind="note" />
+                        <p class="bk-lock-note"><Icon Paths="@Icon.Lock" Size="16" />Transfers are recorded in this app. No funds move between banks.</p>
+                        <button type="submit" class="bk-primary" disabled="@(sending || AmountError.Length > 0)">@(sending ? "Sending…" : "Continue")</button>
+                        <p class="bk-hint" role="status">@sendMessage</p>
+                    </form>
+                    @if (confirming is { } confirm)
+                    {
+                        <div class="sb-backdrop">
+                            <div class="sb-dialog bk-dialog" role="dialog" aria-modal="true" aria-labelledby="bk-confirm-title" @onkeydown='e => { if (e.Key == "Escape") confirming = null; }'>
+                                <h3 id="bk-confirm-title">Confirm transfer</h3>
+                                <dl class="sb-facts"><dt>To</dt><dd>@confirm.Name</dd><dt>Account</dt><dd>@Masked(confirm.Account)</dd><dt>Amount</dt><dd>@Format(confirm.Cents)</dd><dt>Note</dt><dd>@(string.IsNullOrWhiteSpace(note) ? "—" : note)</dd></dl>
+                                <div class="sb-actions"><button type="button" class="sb-btn ghost" @onclick="() => confirming = null">Cancel</button><button type="button" class="sb-btn" @onclick="ConfirmAsync">Confirm transfer</button></div>
+                            </div>
+                        </div>
+                    }
+                </section>
+                break;
+            case "receive":
+                <section class="bk-page" aria-label="Receive money">
+                    <h2 class="sb-sr">Receive money</h2>
+                    <section class="bk-card bk-account" aria-label="Bank account information">
+                        <div class="bk-card-title bk-card-title-lg">Bank Account Information</div>
+                        <div class="bk-account-grid">
+                            <div>
+                                <ul class="bk-rows">
+                                    @foreach (var (label, value) in AccountFields)
+                                    {
+                                        <li class="bk-row">
+                                            <div class="bk-row-main"><span class="bk-row-sub">@label</span><span class="bk-row-name">@value</span></div>
+                                            <button type="button" class="bk-copy" aria-label="Copy @label" title="Copy @label" @onclick="() => CopyAsync(label, value)"><Icon Paths="@(copied == label ? Icon.Check : Icon.Copy)" Size="18" /></button>
+                                        </li>
+                                    }
+                                </ul>
+                                <button type="button" class="bk-outline" @onclick="CopyAllAsync"><Icon Paths="@(copied == "all" ? Icon.Check : Icon.Copy)" Size="18" /><span>@(copied == "all" ? "Copied" : "Copy Account Details")</span></button>
+                            </div>
+                            <div class="bk-account-qr">
+                                <div class="bk-qr" role="img" aria-label="QR code with your account details">
+                                    <SfQRCodeGenerator Width="200px" Height="200px" Value="@QrValue"><QRCodeGeneratorDisplayText Visibility="false"></QRCodeGeneratorDisplayText></SfQRCodeGenerator>
+                                </div>
+                                <p class="bk-qr-caption">Scan for @Bank.Account.HolderName's bank details</p>
+                            </div>
+                        </div>
+                    </section>
+                </section>
+                break;
+            case "contacts":
+                <section class="bk-page" aria-label="Contacts">
+                    <h2 class="sb-sr">Contacts</h2>
+                    <div class="bk-bar">
+                        <span class="bk-muted">@Bank.Contacts.Count contact@(Bank.Contacts.Count == 1 ? "" : "s")</span>
+                        <button type="button" class="bk-primary" @onclick="() => { addOpen = true; error = null; }">New contact</button>
+                    </div>
+                    <p class="bk-hint" role="status">@contactMessage</p>
+                    <ul class="bk-rows bk-card">
+                        @foreach (var c in Bank.Contacts)
+                        {
+                            <li class="bk-row">
+                                <span class="bk-avatar" aria-hidden="true">@Initials(c.Name)</span>
+                                <div class="bk-row-main"><span class="bk-row-name">@c.Name</span><span class="bk-row-sub">@Masked(c.AccountNumber)</span></div>
+                                <span class="bk-status is-@c.Status">@StatusText[c.Status]</span>
+                                <div class="bk-row-actions">
+                                    <button type="button" class="bk-small" aria-label="Send money to @c.Name" disabled="@(c.Status != "ready")" @onclick="() => SendTo(c.Id)">Send</button>
+                                    <button type="button" class="bk-icon-btn" aria-label="Delete @c.Name" title="Delete @c.Name" @onclick="() => Delete(c)"><Icon Paths="@Icon.Trash" Size="20" /></button>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                    @if (addOpen)
+                    {
+                        <div class="sb-backdrop">
+                            <form class="sb-dialog bk-dialog" role="dialog" aria-modal="true" aria-labelledby="bk-add-title" @onsubmit="Add" @onkeydown='e => { if (e.Key == "Escape") addOpen = false; }'>
+                                <h3 id="bk-add-title">New contact</h3>
+                                <label>Name <input class="bk-input" type="text" autocomplete="off" placeholder="Full name" required @bind="newName" /></label>
+                                <label>Account number <input class="bk-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Account number" required @bind="newAccount" /></label>
+                                @if (error is not null) { <p class="bk-error" role="alert">@error</p> }
+                                <div class="sb-actions"><button type="button" class="sb-btn ghost" @onclick="() => addOpen = false">Cancel</button><button type="submit" class="sb-btn">Add contact</button></div>
+                            </form>
+                        </div>
+                    }
+                </section>
+                break;
+            case "history":
+                <section class="bk-page bk-page-history" aria-label="History">
+                    <h2 class="sb-sr">History</h2>
+                    <input class="bk-input" type="search" aria-label="Search transactions" placeholder="Search merchant or category" @bind="filter" @bind:event="oninput" />
+                    <div class="bk-totals">
+                        <div class="bk-card bk-total"><span class="bk-muted">Total inflow</span><strong class="bk-total-value is-credit">@Format(Bank.Transactions.Where(t => t.Amount > 0).Sum(t => Math.Abs(t.Amount)))</strong></div>
+                        <div class="bk-card bk-total"><span class="bk-muted">Total outflow</span><strong class="bk-total-value">@Format(Bank.Transactions.Where(t => t.Amount < 0).Sum(t => Math.Abs(t.Amount)))</strong></div>
+                    </div>
+                    <div class="bk-chips" role="group" aria-label="Filter by type">
+                        @foreach (var (id, label) in Kinds)
+                        {
+                            <button type="button" class="bk-chip" aria-pressed="@(kind == id ? "true" : "false")" @onclick="() => kind = id">@label</button>
+                        }
+                    </div>
+                    <div class="bk-days">
+                        @{ var shown = Shown().ToList(); }
+                        @foreach (var day in shown.GroupBy(t => t.Timestamp.Date))
+                        {
+                            <section class="bk-day"><h3 class="bk-day-title">@PlainDate(day.Key)</h3><ul class="bk-rows bk-card">@foreach (var t in day) { @TxRow(t) }</ul></section>
+                        }
+                        @if (shown.Count == 0) { <p class="bk-muted">No transactions match.</p> }
+                        <p class="bk-muted">History is read-only.</p>
+                    </div>
+                </section>
+                break;
+        }
+    </div>
+</div>
+
+@code {
+    private sealed record Confirm(string Name, string Account, long Cents);
+
+    private static readonly (string Id, string Label, string Icon)[] Pages =
+        [("home", "Home", Icon.Home), ("send", "Send", Icon.SendMoney), ("receive", "Receive", Icon.ReceiveMoney), ("contacts", "Contacts", Icon.People), ("history", "History", Icon.Clock)];
+    private static readonly (string Id, string Label)[] Kinds = [("all", "All"), ("credit", "Credit"), ("debit", "Debit")];
+
+    private string page = "home", selected = "", amountText = "", note = "", sendMessage = "", contactMessage = "", filter = "", kind = "all", newName = "", newAccount = "";
+    private string draftAccount = "", draftName = "", shownAccount = "", shownName = "";
+    private string? error, copied;
+    private bool hidden, sending, addOpen;
+    private Confirm? confirming;
+
+    private Bank Bank => Workflow.Session.Bank;
+    private DailyLimitStatus limit => Bank.DailyLimit();
+    private Contact? chosen => Bank.FindContact(selected);
+    private long MaxCents => Math.Max(0, Math.Min(Bank.Account.Balance, limit.Remaining));
+    private long? AmountCents => string.IsNullOrWhiteSpace(amountText) ? null : double.TryParse(amountText, System.Globalization.CultureInfo.InvariantCulture, out var d) ? ToCents(d) : null;
+    private string QrValue => $"bank:{Bank.Account.BankName};name:{Bank.Account.HolderName};account:{Bank.Account.AccountNumber};routing:{Bank.Account.RoutingNumber}";
+
+    private IEnumerable<(string Label, string Value)> AccountFields =>
+    [
+        ("Account Holder", Bank.Account.HolderName), ("Account Number", GroupedDigits(Bank.Account.AccountNumber)), ("Bank Name", Bank.Account.BankName),
+        ("Routing Number", Bank.Account.RoutingNumber), ("IFSC", Bank.Account.Ifsc), ("Account Type", Bank.Account.AccountType)
+    ];
+
+    // The editor says what is wrong at once, with the TypeScript wording.
+    private string AmountError
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(amountText)) return "";
+            if (AmountCents is not { } cents) return "Enter an amount with at most two decimals.";
+            if (cents <= 0) return "Enter an amount above zero.";
+            return cents > MaxCents ? $"The most you can send today is {Format(MaxCents)}." : "";
+        }
+    }
+
+    private static string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+    private static string Masked(string account) => Last4(ContactRules.StripSeparators(account));
+    private static string GroupedDigits(string digits) => string.Join(' ', System.Text.RegularExpressions.Regex.Matches(new string(digits.Where(char.IsAsciiDigit).ToArray()), ".{1,4}").Select(m => m.Value));
+    private static string PlainDate(DateTime d) => d.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+    private void Go(string id) { page = id; error = null; confirming = null; addOpen = false; if (id == "history") Bank.RefreshHistory(); }
+
+    private void AskAssistant() => Nav.NavigateTo("/ai-workflow/assistant");
+
+    private void Select(string id)
+    {
+        selected = id;
+        sendMessage = "";
+        var c = Bank.FindContact(id);
+        shownAccount = c is null ? "" : Masked(c.AccountNumber);
+        shownName = c?.Name ?? "";
+    }
+
+    private void SendTo(string id) { Select(id); Go("send"); }
+
+    private void SetAmount(long cents) => amountText = (cents / 100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    private void SubmitSend()
+    {
+        if (AmountCents is not { } cents || AmountError.Length > 0) { sendMessage = AmountError.Length > 0 ? AmountError : "Enter an amount with at most two decimals."; return; }
+        if (chosen is not { } c)
+        {
+            var added = Bank.AddContact(draftName, draftAccount);
+            if (!added.Ok || added.Contact is null) { sendMessage = added.Message ?? "The contact was not added."; return; }
+            Select(added.Contact.Id);
+            draftAccount = draftName = "";
+            sendMessage = $"{added.Contact.Name} was saved as a new contact. Check the details and continue.";
+            return;
+        }
+        var check = Bank.CheckTransfer(c.Id, cents);
+        if (!check.Allowed) { sendMessage = check.Message ?? "This transfer is not allowed."; return; }
+        sendMessage = "";
+        confirming = new(c.Name, c.AccountNumber, cents);
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (confirming is not { } confirm || chosen is not { } c) return;
+        confirming = null;
+        sending = true;
+        sendMessage = "";
+        try
+        {
+            var result = await Bank.Transfer(new(c.Id, c.Name, c.AccountNumber, confirm.Cents, note, Guid.NewGuid().ToString("N")), CancellationToken.None);
+            sendMessage = result.Ok ? $"Sent {Format(confirm.Cents)} to {c.Name}." : result.Message ?? "The transfer failed.";
+            if (result.Ok) { amountText = note = ""; }
+        }
+        finally { sending = false; }
+    }
+
+    private void Add()
+    {
+        var change = Bank.AddContact(newName, newAccount);
+        newAccount = "";
+        if (!change.Ok) { error = change.Message ?? "The contact was not added."; return; }
+        contactMessage = $"{change.Contact!.Name} was added. New contacts can receive up to $1,000.00 a day for 24 hours.";
+        newName = "";
+        addOpen = false;
+    }
+
+    private void Delete(Contact c)
+    {
+        var change = Bank.DeleteContact(c.Id);
+        contactMessage = change.Ok ? $"{c.Name} was deleted." : change.Message ?? "";
+        if (selected == c.Id) Select("");
+    }
+
+    private IEnumerable<Transaction> Shown()
+    {
+        var q = filter.Trim();
+        return Bank.Transactions.Where(t => (kind == "all" || (kind == "credit") == t.Amount > 0)
+            && (q.Length == 0 || t.Merchant.Contains(q, StringComparison.OrdinalIgnoreCase) || t.Category.Contains(q, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private async Task CopyAsync(string label, string value)
+    {
+        try { await Js.InvokeVoidAsync("sbCopy.text", value); copied = label; }
+        catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException) { return; }
+        await ResetCopiedAsync();
+    }
+
+    private async Task CopyAllAsync()
+    {
+        try { await Js.InvokeVoidAsync("sbCopy.text", string.Join('\n', AccountFields.Select(f => $"{f.Label}: {f.Value}"))); copied = "all"; }
+        catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException) { return; }
+        await ResetCopiedAsync();
+    }
+
+    private async Task ResetCopiedAsync()
+    {
+        await Task.Delay(1500);
+        copied = null;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private RenderFragment TxRow(Transaction t) => @<li class="bk-row">
+        <span class="bk-tx-icon @(t.Amount < 0 ? "" : "is-credit")" aria-hidden="true">@char.ToUpperInvariant(t.Merchant[0])</span>
+        <div class="bk-row-main"><span class="bk-row-name">@t.Merchant</span><span class="bk-row-sub">@PlainDate(t.Timestamp) · @t.Category@(t.Status == "Pending" ? " · Pending" : "")</span></div>
+        <span class="bk-row-amount @(t.Amount < 0 ? "" : "is-credit")">@Format(t.Amount, signed: true)</span>
+    </li>;
+}

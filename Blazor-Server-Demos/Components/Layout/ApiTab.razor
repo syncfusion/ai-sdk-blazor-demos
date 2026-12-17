@@ -1,0 +1,36 @@
+@inject ISourceFileStore Store
+
+@if (entries.Count == 0)
+{
+    <p class="pg-empty" role="status">This sample uses no AI SDK API yet.</p>
+}
+else
+{
+    <div class="api-panel">
+        <ul class="api-cards">
+            @foreach (var e in entries)
+            {
+                <li class="api-card">
+                    <h3 class="api-card__name">@e.Name</h3>
+                    <p class="api-card__ns">@e.Package · @e.Kind</p>
+                    <p class="api-card__desc">@e.Description</p>
+                    <a class="api-card__link" href="@e.Url" target="_blank" rel="noopener noreferrer">API reference ↗</a>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string SampleId { get; set; } = "";
+
+    private IReadOnlyList<ApiEntry> entries = [];
+    private string loadedFor = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedFor == SampleId) return;
+        loadedFor = SampleId;
+        entries = ApiCatalog.ForSample(await Store.LoadAsync(SampleId));
+    }
+}

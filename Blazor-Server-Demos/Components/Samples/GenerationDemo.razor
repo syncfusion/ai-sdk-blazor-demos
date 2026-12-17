@@ -1,0 +1,97 @@
+@implements IDisposable
+@inject GenerationService Generation
+@inject ProviderSession Session
+@inject ModelOptions Options
+
+<div class="sb-gen">
+    <RequestCard Items="Items" SelectedId="@chosen" Busy="running" HasRun="@(chosen is not null)" OnSelect="Start" OnStop="Stop" OnAgain="AgainAsync" OnClear="Clear" />
+    <div class="sb-gen-panel">
+        @if (chosen is not null)
+        {
+            <p class="sb-gen-stats" aria-hidden="true">@Stats</p>
+            <div class="sb-gen-thread">
+                <div class="sb-bubble-user">@prompt</div>
+                @if (running && answer.Length == 0)
+                {
+                    <span class="sb-typing" aria-hidden="true"><i></i><i></i><i></i></span>
+                }
+                @if (answer.Length > 0)
+                {
+                    <div class="sb-gen-reply @(running ? "is-live" : "")">@((MarkupString)MarkdownLite.ToHtml(answer))@if (running) {<span class="sb-caret" aria-hidden="true"></span>}</div>
+                }
+                @if (state is "Done" or "Stopped") { <span class="sb-badge @(state == "Done" ? "ok" : "warn")">@(state == "Done" ? "Completed" : "Stopped")</span> }
+                @if (error is not null) { <p class="sb-error" role="alert">@error</p> }
+                @if (metrics is not null) { <p class="sb-metrics">@metrics</p> }
+            </div>
+        }
+        else
+        {
+            <p class="sb-note">Choose a request to watch the response stream in.</p>
+        }
+    </div>
+    <div class="sb-live" aria-live="polite">@status</div>
+</div>
+
+@code {
+    private static readonly IReadOnlyList<RequestCard.Item> Items =
+    [
+        new("summary", "Summarize streaming, with a code example", "Generate a concise technical summary of streaming in the Syncfusion AI SDK and include a relevant code example."),
+        new("diagram", "Show how a streamed run ends, as a diagram", "Generate a process summary of how a streamed run ends and represent it as a Mermaid flow diagram."),
+        new("table", "Compare run and runStreaming in a table", "Compare run and runStreaming in the Syncfusion AI SDK in a Markdown table.")
+    ];
+
+    private string prompt = "", answer = "", status = "", state = "";
+    private int chars;
+    private DateTime startedAt;
+    private string? chosen, error, metrics;
+    private bool running;
+    private CancellationTokenSource? cts;
+
+    // Live numbers are estimates (characters / 4 tokens), as in the TypeScript stream metrics.
+    private string Stats => running
+        ? $"{chars / 4.0 / Math.Max((DateTime.UtcNow - startedAt).TotalSeconds, 0.5):0} tokens/sec · ≈{chars / 4} tokens"
+        : $"0 tokens/sec · ≈{chars / 4} tokens";
+
+    private Task Start(RequestCard.Item item) { chosen = item.Id; prompt = item.Prompt; return RunAsync(); }
+    private Task AgainAsync() => RunAsync();
+    private void Clear() { chosen = null; prompt = ""; answer = ""; status = state = ""; chars = 0; error = metrics = null; }
+    private void Stop() => cts?.Cancel();
+
+    private async Task RunAsync()
+    {
+        answer = ""; error = metrics = null; chars = 0; state = "";
+        startedAt = DateTime.UtcNow;
+        running = true; status = "Generating…";
+        cts = new CancellationTokenSource();
+        try
+        {
+            await foreach (var update in Generation.RunAsync(new(prompt, Options.ResponseMode, Options.Current.Temperature, Options.Current.MaxOutputTokens), cts.Token))
+            {
+                if (update.Type == "text")
+                {
+                    answer += update.Text;
+                    chars = answer.Length;
+                    await InvokeAsync(StateHasChanged);
+                    continue;
+                }
+                if (update.Status == "completed")
+                {
+                    answer = update.Text ?? answer;
+                    chars = answer.Length;
+                    status = state = "Done";
+                    metrics = $"{update.Tokens?.ToString() ?? "–"} tokens · TTFT {update.TtftMs?.ToString("0") ?? "–"} ms · {update.DurationMs?.ToString("0") ?? "–"} ms";
+                }
+                else if (update.Status == "cancelled") status = state = "Stopped";
+                else { error = update.Message; status = state = "Failed"; }
+            }
+        }
+        catch (OperationCanceledException) { status = state = "Stopped"; }
+        finally
+        {
+            running = false;
+            cts?.Dispose(); cts = null;
+        }
+    }
+
+    public void Dispose() => cts?.Cancel();
+}

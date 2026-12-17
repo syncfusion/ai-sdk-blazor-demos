@@ -1,0 +1,20 @@
+@page "/"
+<PageTitle>AI SDK Samples</PageTitle>
+<div class="sb-landing">
+    <h1>AI SDK Samples</h1>
+    <p class="sb-lead">Run each interactive sample with your own AI provider, and inspect its Blazor implementation.</p>
+    <div class="sb-cards">
+        @foreach (var s in SampleCatalog.All)
+        {
+            <article class="sb-card">
+                <div class="sb-card-top">
+                    <span class="sb-tile-icon"><Icon Paths="@s.Icon" Size="24" /></span>
+                    <span class="sb-tag">@s.Tag</span>
+                </div>
+                <h2>@s.Title</h2>
+                <p>@s.Description</p>
+                <a class="sb-open" href="@s.Id">Open sample <Icon Paths="@Icon.Arrow" Size="16" /></a>
+            </article>
+        }
+    </div>
+</div>

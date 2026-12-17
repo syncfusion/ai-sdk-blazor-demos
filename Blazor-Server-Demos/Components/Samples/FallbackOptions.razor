@@ -1,0 +1,37 @@
+@using Blazor.SampleBrowser.Services.ModelsFallback
+@inject FallbackSettings Settings
+@inject ModelOptions Options
+
+<div class="sb-gen">
+    <GenerationSettings />
+    <label>Retry attempts per provider
+        <SbNumber Value="@Settings.Retry.ToString()" ValueChanged="v => Apply(v, x => retry = x)" Min="FallbackSettings.RetryMin" Max="FallbackSettings.RetryMax" Step="1" aria-label="Retry attempts per provider" aria-describedby="fb-retry-help" />
+    </label>
+    <p id="fb-retry-help" class="sb-help">Attempts on one provider before the router moves on, the first one included. 1 means no retry.</p>
+    <label>Backoff (milliseconds)
+        <SbNumber Value="@Settings.BackoffMs.ToString()" ValueChanged="v => Apply(v, x => backoff = x)" Min="FallbackSettings.BackoffMin" Max="FallbackSettings.BackoffMax" Step="50" aria-label="Backoff (milliseconds)" aria-describedby="fb-backoff-help" />
+    </label>
+    <p id="fb-backoff-help" class="sb-help">Wait before the first retry. The wait doubles for each further retry.</p>
+    <label>Failure to simulate
+        <SbSelect Items="ScenarioOptions" Value="@Settings.Scenario" ValueChanged="v => Settings.Scenario = v" aria-label="Failure to simulate" aria-describedby="fb-scenario-help" />
+    </label>
+    <p id="fb-scenario-help" class="sb-help">Applies to a simulated primary, such as “OpenAI (503)”. The two “no failover” options show that the SDK does not fail over once output has started.</p>
+    @if (error is not null) { <p class="sb-error" role="alert">@error</p> }
+</div>
+
+@code {
+    private int retry, backoff;
+    private string? error;
+
+    private void Apply(string? text, Action<int> set)
+    {
+        retry = Settings.Retry; backoff = Settings.BackoffMs;
+        if (!int.TryParse(text, out var value)) { error = "Enter a whole number."; return; }
+        set(value);
+        error = FallbackSettings.Check(retry, backoff);
+        if (error is not null) return;
+        Settings.Retry = retry; Settings.BackoffMs = backoff;
+    }
+
+    private IReadOnlyList<SbSelect.SbOption> ScenarioOptions => FallbackPolicy.Scenarios.Select(s => new SbSelect.SbOption(s.Value, s.Label)).ToList();
+}

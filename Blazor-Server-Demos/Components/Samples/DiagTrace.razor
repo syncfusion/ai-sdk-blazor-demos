@@ -1,0 +1,93 @@
+@using System.Globalization
+@using Syncfusion.AI.Contract
+@using Blazor.SampleBrowser.Services.Diagnostics
+
+@if (Run?.Record is not { } record)
+{
+    <p class="sb-note">@(Run is null ? "Run a request to see its stages." : "No trace: the run did not finish.")</p>
+}
+else
+{
+    <dl class="sb-facts">
+        <dt>Trace id</dt><dd>@Run.TraceId</dd>
+        <dt>Stages</dt><dd>@record.Spans.Count</dd>
+        <dt>Status</dt><dd>@record.Status</dd>
+        <dt>Duration</dt><dd>@(Run.DurationMs is { } d ? $"{(d / 1000).ToString("0.00", CultureInfo.InvariantCulture)} seconds" : "Not reported")</dd>
+    </dl>
+    <div class="sb-controls">
+        <label>Search stages, APIs, models
+            <input type="search" @bind="search" @bind:event="oninput" aria-label="Search trace stages" />
+        </label>
+        <label>Category
+            <SbSelect Items="KindOptions" @bind-Value="kind" aria-label="Category" />
+        </label>
+        <label>Detail
+            <SbSelect Items="ZoomOptions" @bind-Value="zoom" aria-label="Detail" />
+        </label>
+    </div>
+    @if (visible.Count == 0)
+    {
+        <p class="sb-note">No trace spans match.</p>
+    }
+    else
+    {
+        <div class="sb-trace-axis" aria-hidden="true"><span>0</span><span>@Secs(Total / 2)</span><span>@Secs(Total)</span></div>
+        <ol class="sb-trace" aria-label="Execution trace timeline">
+            @foreach (var (span, index) in visible)
+            {
+                <li class="sb-trace-row @span.State.ToString().ToLowerInvariant()">
+                    <div class="sb-trace-name"><strong>@Name(span)</strong> <span class="sb-chip-sm">@span.Kind</span> <span class="sb-chip-sm">@span.State</span></div>
+                    <div class="sb-trace-bar" aria-hidden="true"><span style="margin-left:@Pct(span.StartMs ?? 0)%; width:@Width(span)%"></span></div>
+                    <div class="sb-metrics">@Duration(span)@(span.TokenCounts is { } t ? $" · {t.Input} in / {t.Output} out tokens" : "")</div>
+                    @if (zoom != "simple")
+                    {
+                        <dl class="sb-facts">
+                            <dt>Start</dt><dd>@(span.StartMs is { } s ? $"{s:0} ms" : "Not reported")</dd>
+                            @if (span.Provider is not null) { <dt>Provider</dt><dd>@span.Provider</dd> }
+                            @if (span.ModelId is not null) { <dt>Model</dt><dd>@span.ModelId</dd> }
+                            @if (span.ToolName is not null) { <dt>Tool</dt><dd>@span.ToolName</dd> }
+                        </dl>
+                    }
+                    @if (zoom == "full" && span.Attributes is { Count: > 0 } attributes)
+                    {
+                        <dl class="sb-facts">
+                            @foreach (var (key, value) in attributes) { <dt>@key</dt><dd>@Redact(value)</dd> }
+                        </dl>
+                    }
+                </li>
+            }
+        </ol>
+    }
+}
+
+@code {
+    [Parameter] public ObsRun? Run { get; set; }
+
+    private string search = "", kind = "", zoom = "simple";
+    private static readonly SbSelect.SbOption[] ZoomOptions = [new("simple", "Simple"), new("detailed", "Detailed"), new("full", "Full debug")];
+    private IReadOnlyList<SbSelect.SbOption> KindOptions =>
+        [new("", "All"), .. (Run?.Record?.Spans ?? []).Select(s => s.Kind.ToString()).Distinct().Select(k => new SbSelect.SbOption(k, k))];
+
+    private IReadOnlyList<RunSpan> Spans => Run?.Record?.Spans ?? [];
+    private double Total => Math.Max(1, Spans.Select(s => (s.StartMs ?? 0) + (s.DurationMs ?? 0)).DefaultIfEmpty(1).Max());
+    private string Pct(double ms) => (ms / Total * 100).ToString("0.##", CultureInfo.InvariantCulture);
+    private string Width(RunSpan s) => Math.Max(0.5, (s.DurationMs ?? 0) / Total * 100).ToString("0.##", CultureInfo.InvariantCulture);
+    private static string Secs(double ms) => ms < 1000 ? $"{ms:0} ms" : $"{(ms / 1000).ToString("0.0", CultureInfo.InvariantCulture)} s";
+    private static string Duration(RunSpan s) => s.DurationMs is { } ms ? (ms < 1000 ? $"{ms:0} ms" : $"{(ms / 1000).ToString("0.00", CultureInfo.InvariantCulture)} s") : "Not reported";
+
+    private static string Name(RunSpan s) => s.Kind switch
+    {
+        RunSpanKind.Tool => s.ToolName ?? "tool",
+        RunSpanKind.Model => s.ModelId ?? s.Provider ?? "model call",
+        _ => s.Provider ?? s.Kind.ToString()
+    };
+
+    // Attribute values are shown as the SDK recorded them; a value that looks like a key or token is hidden.
+    private static string Redact(string value) =>
+        System.Text.RegularExpressions.Regex.IsMatch(value, @"(sk-|Bearer\s|api[_-]?key)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "[redacted]" : value;
+
+    private List<(RunSpan Span, int Index)> visible => Spans.Select((s, i) => (s, i))
+        .Where(x => kind.Length == 0 || x.s.Kind.ToString() == kind)
+        .Where(x => search.Length == 0 || $"{Name(x.s)} {x.s.Kind} {x.s.Provider} {x.s.ModelId} {x.s.ToolName}".Contains(search, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+}

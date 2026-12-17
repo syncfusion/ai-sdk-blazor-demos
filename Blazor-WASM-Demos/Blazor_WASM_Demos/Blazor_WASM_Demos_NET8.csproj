@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Blazor.SampleBrowser</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The client assembly holds the same shared types; the source copy wins, which is intended. -->
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+  </PropertyGroup>
+
+  <!-- The host keeps provider keys and runs the AI SDK; the WebAssembly client only calls it. -->
+  <Import Project="..\..\Blazor-Server-Demos\Browser.props" />
+
+  <ItemGroup>
+    <!-- The host runs the provider connection and the model proxy; the rest of the Services folder runs in the browser (the client project). -->
+    <Compile Include="..\..\Blazor-Server-Demos\Services\ProviderSession.cs;..\..\Blazor-Server-Demos\Services\ProviderTypes.cs;..\..\Blazor-Server-Demos\Services\ErrorText.cs;..\..\Blazor-Server-Demos\Services\RunLimiter.cs;..\..\Blazor-Server-Demos\Services\SourceFiles.cs;..\..\Blazor-Server-Demos\Services\HostModel\ModelWire.cs" LinkBase="Services" />
+    <ProjectReference Include="..\Blazor_WASM_Demos.Client\Blazor_WASM_Demos_NET8.Client.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="8.0.*" />
+  </ItemGroup>
+
+</Project>

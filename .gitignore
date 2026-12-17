@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+.env
+SyncfusionLicense.txt
+
+# copied from Blazor-Server-Demos at build time
+Blazor-WASM-Demos/Blazor_WASM_Demos.Client/wwwroot/css/
+Blazor-WASM-Demos/Blazor_WASM_Demos.Client/wwwroot/js/

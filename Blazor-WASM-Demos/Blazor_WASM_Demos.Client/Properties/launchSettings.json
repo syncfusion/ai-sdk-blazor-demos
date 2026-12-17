@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "Blazor_WASM_Demos_NET11.Client": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:53651;http://localhost:53652"
+    }
+  }
+}

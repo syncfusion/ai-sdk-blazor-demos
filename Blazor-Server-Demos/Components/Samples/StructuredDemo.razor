@@ -1,0 +1,156 @@
+@implements IDisposable
+@using System.Text.Json
+@using Blazor.SampleBrowser.Services.StructuredOutput
+@inject StructuredService Structured
+@inject ProviderSession Session
+
+<div class="sb-gen">
+    <RequestCard Items="Items" SelectedId="@(state.Phase != Phase.Idle ? chosen : null)" Busy="Running" HasRun="@(state.Phase != Phase.Idle)"
+                 OnSelect="item => Start(item.Id)" OnStop="Stop" OnAgain="() => Start(chosen)" OnClear="Clear" />
+    @if (state.Phase == Phase.Error)
+    {
+        <div class="sb-banner" role="alert">
+            <strong>The structured result could not be generated</strong>
+            <span>@state.Message</span>
+            <span class="sb-note">Check that an AI provider is connected (Connect AI provider in the header), then try again.</span>
+            <button class="sb-btn secondary" @onclick="() => Start(chosen)">Retry</button>
+        </div>
+    }
+
+    @if (state.Phase != Phase.Idle)
+    {
+        <div class="sb-so-results" aria-busy="@Running">
+            <section class="sb-card" aria-label="Result">
+                <p class="sb-today"><span>Today</span></p>
+                <div class="sb-bubble-user">@RequestText</div>
+                @if (Running)
+                {
+                    <p class="sb-checking">Generating… <span class="sb-typing" aria-hidden="true"><i></i></span></p>
+                }
+                @if (StructuredState.StatusChip(state) is { } chip && !Running)
+                {
+                    <span class="sb-chip sb-so-chip @chip.Tone" role="status">@chip.Text</span>
+                }
+                @if (state.Phase == Phase.Complete && model is not null)
+                {
+                    <StructuredResultCard Model="model" />
+                }
+                else if (state.Phase == Phase.Complete)
+                {
+                    <p class="sb-note">No result card exists for this schema.</p>
+                }
+                else if (state.Phase == Phase.Stopped)
+                {
+                    <p class="sb-note">Stopped. Choose an example to generate again.</p>
+                }
+                @if (state.Phase == Phase.Failed)
+                {
+                    <div class="sb-error" role="alert">
+                        <h3>The answer did not match the schema@(state.Attempt >= 2 ? " after 1 retry" : "")</h3>
+                        <ul>@foreach (var v in state.Violations) { <li>@v</li> }</ul>
+                        <p class="sb-note">No result card is shown for an answer that did not match. Choose an example to generate again.</p>
+                    </div>
+                }
+            </section>
+            <section class="sb-card" aria-labelledby="so-json-title">
+                <div class="sb-json-head">
+                    <h2 id="so-json-title">JSON payload</h2>
+                    <span class="sb-json-mime">application/json</span>
+                    <button class="sb-icon-action" @onclick="CopyAsync" disabled="@(state.Phase != Phase.Complete)" aria-label="@(copied ? "Copied" : "Copy JSON")" title="@(copied ? "Copied" : "Copy JSON")"><Icon Paths="@(copied ? Icon.Check : Icon.Copy)" Size="18" /></button>
+                </div>
+                <pre class="sb-answer @(state.Phase == Phase.Complete ? "" : "partial")" tabindex="0" aria-label="JSON payload" aria-busy="@Running">@Json</pre>
+            </section>
+        </div>
+        @if (state.DurationMs is { } ms && !Running)
+        {
+            <p class="sb-metrics">Execution time: @ms ms@(state.Attempt >= 2 ? " · 2 attempts (1 retry)" : "")</p>
+        }
+    }
+</div>
+
+@code {
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true };
+    private RunState state = RunState.Initial();
+    private IReadOnlyList<FieldRow> rows = [];
+    private ViewModel? model;
+    private static readonly IReadOnlyList<RequestCard.Item> Items = StructuredCatalog.Suggestions.Select(s => new RequestCard.Item(s.ExampleId, s.Title, s.ExampleId)).ToList();
+    private string chosen = "invoice";
+    private bool copied;
+    private CancellationTokenSource? cts;
+
+    private string RequestText => StructuredCatalog.FindExample(chosen)?.Prompt ?? "";
+
+    private bool Running => state.Phase == Phase.Running;
+
+    private string Json => state.Phase == Phase.Complete && state.Value is not null ? state.Value.ToJsonString(Pretty)
+        : state.Partial.Count > 0 ? state.Partial.ToJsonString(Pretty)
+        : Running ? "{\n  …\n}" : "{}";
+
+    protected override void OnInitialized() => Session.Changed += OnConnectionChanged;
+
+    // The provider changed: stop the run and clear the results.
+    private void OnConnectionChanged()
+    {
+        cts?.Cancel();
+        _ = InvokeAsync(() => { Clear(); StateHasChanged(); });
+    }
+
+    private void Set(RunState next)
+    {
+        state = next;
+        var def = StructuredCatalog.Find(StructuredCatalog.FindExample(chosen)?.SchemaId ?? "");
+        rows = StructuredState.FieldRows(def, state);
+        model = state.Phase == Phase.Complete && state.Value is not null ? StructuredView.ToViewModel(def.Id, state.Value) : null;
+    }
+
+    private void Clear()
+    {
+        cts?.Cancel();
+        Set(RunState.Initial());
+    }
+
+    private void Stop() => cts?.Cancel();
+
+    private async Task CopyAsync()
+    {
+        if (state.Phase != Phase.Complete || state.Value is null) return;
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", state.Value.ToJsonString(Pretty));
+        copied = true;
+        StateHasChanged();
+        await Task.Delay(1500);
+        copied = false;
+    }
+
+    private async Task Start(string exampleId)
+    {
+        if (Running || StructuredCatalog.FindExample(exampleId) is not { } example) return;
+        chosen = example.Id;
+        cts = new CancellationTokenSource();
+        var started = DateTime.UtcNow;
+        Set(RunState.Initial() with { Phase = Phase.Running });
+        try
+        {
+            await foreach (var update in Structured.RunAsync(example.SchemaId, example.Prompt, cts.Token))
+            {
+                Set(StructuredState.Apply(state, update));
+                await InvokeAsync(StateHasChanged);
+            }
+            if (Running) Set(state with { Phase = Phase.Error, Message = "The run ended without a result." });
+        }
+        catch (OperationCanceledException) { Set(state with { Phase = Phase.Stopped }); }
+        finally
+        {
+            Set(state with { DurationMs = (long)(DateTime.UtcNow - started).TotalMilliseconds });
+            cts?.Dispose(); cts = null;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnConnectionChanged;
+        cts?.Cancel();
+    }
+}

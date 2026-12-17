@@ -1,0 +1,14 @@
+@inject ModelOptions Options
+
+<div class="sb-gen">
+    <GenerationSettings />
+    <label>Response mode
+        <SbSelect Items="ModeOptions" Value="@Options.ResponseMode" ValueChanged="OnMode" aria-label="Response mode" aria-describedby="go-mode-help" />
+    </label>
+    <p id="go-mode-help" class="sb-help">Stream shows each piece as it arrives; Buffered shows the finished answer at once. A run keeps the mode it started with.</p>
+</div>
+
+@code {
+    private static readonly SbSelect.SbOption[] ModeOptions = [new("stream", "Stream"), new("buffered", "Buffered")];
+    private void OnMode(string value) => Options.ResponseMode = value == "buffered" ? "buffered" : "stream";
+}

@@ -1,0 +1,31 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 18
+VisualStudioVersion = 18.0.11116.177 d18.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blazor_WASM_Demos_NET11", "Blazor_WASM_Demos\Blazor_WASM_Demos_NET11.csproj", "{09B8D625-46C6-4A2C-BD15-2C558C9691E1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blazor_WASM_Demos_NET11.Client", "Blazor_WASM_Demos.Client\Blazor_WASM_Demos_NET11.Client.csproj", "{109263D9-432F-4929-9A83-087AB10DB9FD}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{109263D9-432F-4929-9A83-087AB10DB9FD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{109263D9-432F-4929-9A83-087AB10DB9FD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{109263D9-432F-4929-9A83-087AB10DB9FD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{109263D9-432F-4929-9A83-087AB10DB9FD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{09B8D625-46C6-4A2C-BD15-2C558C9691E1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{09B8D625-46C6-4A2C-BD15-2C558C9691E1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{09B8D625-46C6-4A2C-BD15-2C558C9691E1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{09B8D625-46C6-4A2C-BD15-2C558C9691E1}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {5C0E2A41-8B7D-4F3A-9E61-2D4B7A8C1F03}
+	EndGlobalSection
+EndGlobal

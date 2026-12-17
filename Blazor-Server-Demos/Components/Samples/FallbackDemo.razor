@@ -1,0 +1,203 @@
+@implements IDisposable
+@using Blazor.SampleBrowser.Services.ModelsFallback
+@inject FallbackRunService Fallback
+@inject FallbackSettings Settings
+@inject ProviderSession Session
+@inject ModelOptions Options
+
+<div class="sb-gen sb-two">
+  <div class="sb-two-left">
+    <div class="sb-fb-models">
+        <label>Primary provider and model
+            <SbSelect Items="PrimaryOptions" @bind-Value="primaryId" Disabled="@(busy || choices.Count == 0)" Placeholder="Connect a provider" aria-label="Primary provider and model" />
+        </label>
+        <label>Fallback provider and model
+            <SbSelect Items="FallbackOptionsList" @bind-Value="fallbackId" Disabled="@(busy || choices.Count == 0)" Placeholder="Connect a provider" aria-label="Fallback provider and model" />
+        </label>
+    </div>
+    @if (choices.Count == 0 && !Session.IsOnline)
+    {
+        <div class="sb-fb-warn" role="status"><span>Connect a provider to test fallback.</span><button type="button" class="e-btn e-flat" @onclick="() => OpenProvider?.Invoke()">Connect AI provider</button></div>
+    }
+    <div class="sb-fb-request">
+        <p>Request: “@FallbackPolicy.Prompt”</p>
+        @if (busy)
+        {
+            <button type="button" class="sb-icon-action danger" aria-label="Stop" title="Stop" @onclick="OnRunClick"><Icon Paths="@Icon.Stop" Size="20" /></button>
+        }
+        else
+        {
+            <button type="button" class="sb-icon-action primary" aria-label="@(ran ? "Try again" : "Run test")" title="@(ran ? "Try again" : "Run test")" disabled="@(Primary is null)" @onclick="TestAsync"><Icon Paths="@(ran ? Icon.Refresh : Icon.Arrow)" Size="20" /></button>
+        }
+    </div>
+
+    @if (consent is not null)
+    {
+        <section class="sb-card-approval" role="alertdialog" aria-label="Cloud fallback permission">
+            <p>@consent.Local.Name (local) could not answer. Cloud fallback is available but has not been used. Allow sending this request to @consent.Cloud.Name? Your prompt will leave this device.</p>
+            <div class="sb-actions">
+                <button class="sb-btn" @onclick="() => consent.Answer.TrySetResult(true)" @ref="allowButton">Allow</button>
+                <button class="sb-btn secondary" @onclick="() => consent.Answer.TrySetResult(false)">Cancel</button>
+            </div>
+        </section>
+    }
+
+    <section aria-labelledby="fb-response-title" class="sb-fb-response" hidden="@(!ran && !busy)">
+        <h2 id="fb-response-title" class="sb-card-title">Returned response</h2>
+        @if (served is not null) { <span class="sb-chip connected">Served by @served</span> }
+        @if (answer.Length > 0) { <div class="sb-gen-reply">@((MarkupString)MarkdownLite.ToHtml(answer))</div> }
+        @if (error is not null) { <p class="sb-error" role="alert">@error</p> }
+    </section>
+  </div>
+
+    <section class="sb-two-right" aria-labelledby="fb-outcomes-title">
+        <h2 id="fb-outcomes-title" class="sb-card-title">Attempt outcomes</h2>
+        @if (progress is not null)
+        {
+            <p class="sb-live" role="status">@progress</p>
+        }
+        else if (stopped)
+        {
+            <p class="sb-note">Stopped before an answer came back.</p>
+        }
+        else if (rows.Count == 0)
+        {
+            <p class="sb-note">Run a test to see model routing results.</p>
+        }
+        else
+        {
+            <ol class="sb-attempts" aria-label="Attempt outcomes">
+                @foreach (var r in rows)
+                {
+                    <li class="sb-attempt @r.Tone">
+                        <div><strong>@r.Index. @r.Name</strong> — @r.Status</div>
+                        @if (r.Reason is not null) { <div class="sb-note">Reason: @r.Reason</div> }
+                        @if (r.Detail.Length > 0) { <div class="sb-metrics">@r.Detail</div> }
+                    </li>
+                }
+            </ol>
+        }
+    </section>
+</div>
+
+@code {
+    private sealed record Consent(ModelChoice Local, ModelChoice Cloud, TaskCompletionSource<bool> Answer);
+
+    [CascadingParameter(Name = "OpenProvider")] private Action? OpenProvider { get; set; }
+
+    private IReadOnlyList<ModelChoice> choices = [];
+    private string primaryId = "", fallbackId = "", answer = "";
+    private string? served, error, progress;
+    private bool busy, ran, stopped;
+    private List<AttemptRow> rows = [];
+    private Consent? consent;
+    private ElementReference allowButton;
+    private CancellationTokenSource? cts;
+
+    private IReadOnlyList<SbSelect.SbOption> PrimaryOptions =>
+        choices.Select(c => new SbSelect.SbOption(c.Id, FallbackPolicy.Label(c, FallbackPolicy.Tag(Settings.Mode)))).ToList();
+    private IReadOnlyList<SbSelect.SbOption> FallbackOptionsList =>
+        choices.Select(c => new SbSelect.SbOption(c.Id, FallbackPolicy.Label(c, FallbackPolicy.FallbackTag))).ToList();
+    private ModelChoice? Primary => choices.FirstOrDefault(c => c.Id == primaryId);
+    private ModelChoice? FallbackChoice => choices.FirstOrDefault(c => c.Id == fallbackId);
+
+    protected override void OnInitialized()
+    {
+        Session.Changed += OnConnectionChanged;
+        LoadChoices();
+    }
+
+    private void LoadChoices()
+    {
+        choices = FallbackPolicy.Choices(Session);
+        primaryId = FallbackPolicy.DefaultPrimary(choices)?.Id ?? "";
+        fallbackId = FallbackPolicy.DefaultFallback(choices)?.Id ?? "";
+    }
+
+    // The provider changed: stop any run, reload the lists and clear the results.
+    private void OnConnectionChanged()
+    {
+        cts?.Cancel();
+        ran = stopped = false;
+        rows = []; answer = ""; served = error = progress = null;
+        consent?.Answer.TrySetResult(false);
+        LoadChoices();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnRunClick()
+    {
+        if (busy) { stopped = true; cts?.Cancel(); consent?.Answer.TrySetResult(false); return; }
+        await TestAsync();
+    }
+
+    private FallbackRunConfig ConfigFor(ModelChoice primary, ModelChoice? fallback) => new(primary, fallback, Settings.Mode, Settings.Retry,
+        Settings.BackoffMs, Options.Current.Temperature, Options.Current.MaxOutputTokens);
+
+    private async Task<FallbackRunResult> RunOnce(FallbackRunConfig config, CancellationToken token) =>
+        await Fallback.RunOnceAsync(config, delta => { answer += delta; _ = InvokeAsync(StateHasChanged); },
+            text => { progress = text; _ = InvokeAsync(StateHasChanged); }, token);
+
+    private async Task TestAsync()
+    {
+        if (Primary is not { } p || FallbackChoice is not { } f) return;
+        busy = true; stopped = false; served = error = null; answer = ""; rows = [];
+        progress = $"Attempting {p.Name}…";
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+        try
+        {
+            var sameProvider = p.Id == f.Id;
+            var first = await RunOnce(ConfigFor(p, sameProvider ? null : f), token);
+            if (first.Cancelled || token.IsCancellationRequested) { stopped = true; return; }
+            var allRows = first.Outcome?.Rows.ToList() ?? [];
+            var result = first;
+            var local = Settings.Mode == FailureMode.LocalCloud && p.Simulate && !sameProvider;
+            if (local && (first.Outcome?.Failed ?? true))
+            {
+                rows = allRows; progress = null;
+                error = $"{p.Name} (local) could not answer.";
+                consent = new(p, f, new(TaskCreationOptions.RunContinuationsAsynchronously));
+                StateHasChanged();
+                var allowed = await consent.Answer.Task;
+                consent = null;
+                if (token.IsCancellationRequested) { stopped = true; return; }
+                if (!allowed)
+                {
+                    allRows.Add(new(allRows.Count + 1, f.Name, "skipped", "Not used", "cloud fallback was not allowed"));
+                    rows = allRows;
+                    error = "Cloud fallback was cancelled. The local model is unavailable.";
+                    return;
+                }
+                error = null; answer = "";
+                progress = $"Attempting {f.Name}…";
+                result = await RunOnce(ConfigFor(f, null), token);
+                if (result.Cancelled || token.IsCancellationRequested) { stopped = true; return; }
+                allRows.AddRange((result.Outcome?.Rows ?? []).Select((r, i) => r with { Index = allRows.Count + i + 1 }));
+            }
+            rows = allRows;
+            if (result.Outcome is { Failed: false, Served: { } name }) served = name;
+            else if (result.Stop is { } stop) error = FallbackPolicy.StopExplanation(stop);
+            else
+            {
+                var names = local || sameProvider ? p.Name : $"{p.Name} and {f.Name}";
+                error = $"{result.Failure} The request failed on {names}, so there is no answer.".TrimStart();
+            }
+        }
+        catch (OperationCanceledException) { stopped = true; }
+        finally
+        {
+            busy = false; progress = null; ran = true; consent = null;
+            cts?.Dispose(); cts = null;
+            if (stopped) { answer = ""; error = null; rows = []; }
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnConnectionChanged;
+        cts?.Cancel();
+        consent?.Answer.TrySetResult(false);
+    }
+}

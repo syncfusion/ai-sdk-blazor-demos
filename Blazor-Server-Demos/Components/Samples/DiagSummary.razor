@@ -1,0 +1,63 @@
+@using System.Globalization
+@using Syncfusion.AI.Contract
+@using Blazor.SampleBrowser.Services
+@using Blazor.SampleBrowser.Services.Diagnostics
+
+@if (Runs.Count == 0)
+{
+    <p class="sb-note">Diagnostics appear after the first run.</p>
+}
+else
+{
+    var done = Runs.Where(r => r.Record is not null).ToList();
+    var evaluated = done.Where(r => r.Eval is not null).ToList();
+    var durations = done.Where(r => r.DurationMs is not null).ToList();
+    <div class="sb-tiles">
+        <div class="sb-tile"><strong>@(done.Any(r => r.CostUsd is not null) ? $"${done.Sum(r => r.CostUsd ?? 0).ToString("0.0000", CultureInfo.InvariantCulture)}" : "n/a")</strong><span class="sb-note">Estimated cost</span></div>
+        <div class="sb-tile"><strong>@done.Sum(r => r.TotalTokens ?? 0)</strong><span class="sb-note">Total tokens</span></div>
+        <div class="sb-tile"><strong>@(durations.Count > 0 ? $"{(durations.Average(r => r.DurationMs!.Value) / 1000).ToString("0.00", CultureInfo.InvariantCulture)} s" : "Not reported")</strong><span class="sb-note">Average duration</span></div>
+        <div class="sb-tile"><strong>@(evaluated.Count > 0 ? $"{100 * evaluated.Count(r => r.Eval!.Passed) / evaluated.Count}%" : "Not run")</strong><span class="sb-note">Evaluation pass rate</span></div>
+        <div class="sb-tile"><strong class="sb-break">@(string.IsNullOrEmpty(Runs[0].TraceId) ? "Pending" : Runs[0].TraceId)</strong><span class="sb-note">Last trace id</span></div>
+    </div>
+    <h3 class="sb-eyebrow">Estimated cost by model</h3>
+    <p class="sb-note">Prices are sample prices (USD per million tokens), not your contract.</p>
+    @foreach (var g in ByModel(done))
+    {
+        <p class="sb-audit-row"><strong>@g.Model</strong> <span class="sb-note">@g.Calls call@(g.Calls == 1 ? "" : "s")</span>
+            <span>@g.In in · @g.Out out · @(g.Cost is { } c ? $"${c.ToString("0.0000", CultureInfo.InvariantCulture)}" : "n/a")</span></p>
+    }
+    <h3 class="sb-eyebrow">Cost and runs</h3>
+    <p class="sb-note">Last @Runs.Count run@(Runs.Count == 1 ? "" : "s"), kept in memory only. Select one to see its trace and evaluation.</p>
+    <ul class="sb-run-list">
+        @foreach (var r in Runs)
+        {
+            <li>
+                <button type="button" class="sb-run-item @(r == Selected ? "is-selected" : "")" aria-pressed="@(r == Selected ? "true" : "false")" @onclick="() => OnSelect.InvokeAsync(r)">
+                    <span class="sb-run-top"><strong>@r.Id</strong> <span class="sb-note">@r.At.ToLocalTime().ToString("h:mm:ss tt", CultureInfo.InvariantCulture)</span>
+                        <span class="sb-run-time">@(r.DurationMs is { } d ? $"{(d / 1000).ToString("0.00", CultureInfo.InvariantCulture)} s" : "")</span></span>
+                    <span class="sb-run-chips">
+                        @if (r.TotalTokens is not null) { <span class="sb-chip-sm">@r.InputTokens in · @r.OutputTokens out</span> }
+                        @if (r.CostUsd is { } cost) { <span class="sb-chip-sm">$@cost.ToString("0.0000", CultureInfo.InvariantCulture)</span> }
+                        <span class="sb-chip-sm">@r.Status.ToString().ToLowerInvariant()</span>
+                        @if (r.Eval is { } e) { <span class="sb-chip-sm">evaluation @(e.Passed ? "passed" : "failed")</span> }
+                    </span>
+                </button>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<ObsRun> Runs { get; set; } = [];
+    [Parameter] public ObsRun? Selected { get; set; }
+    [Parameter] public EventCallback<ObsRun> OnSelect { get; set; }
+
+    private sealed record ModelRow(string Model, int Calls, int In, int Out, decimal? Cost);
+
+    private static IEnumerable<ModelRow> ByModel(IEnumerable<ObsRun> runs) => runs
+        .Where(r => r.Record is not null)
+        .SelectMany(r => r.Record!.Spans.Where(s => s.Kind == RunSpanKind.Model && s.TokenCounts is not null))
+        .GroupBy(s => string.IsNullOrEmpty(s.ModelId) ? "session" : s.ModelId!)
+        .Select(g => new ModelRow(g.Key, g.Count(), g.Sum(s => s.TokenCounts!.Input), g.Sum(s => s.TokenCounts!.Output),
+            g.Select(s => ObsCost.Estimate(g.Key == "session" ? null : g.Key, s.TokenCounts)).Where(c => c is not null).Aggregate((decimal?)null, (a, c) => (a ?? 0) + c)));
+}

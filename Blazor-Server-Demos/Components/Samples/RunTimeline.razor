@@ -1,0 +1,151 @@
+@implements IDisposable
+@inject WorkflowHost Workflow
+
+@* Run Timeline tab (TypeScript run-trace-panel.ts): the latest prompt as a Gantt table of spans. Metadata only: names, times, counts and tokens. *@
+<section class="sb-card sb-trace" aria-label="Run timeline">
+    <h2>Run timeline</h2>
+    <p class="sb-help">Each step the SDK took for your latest prompt, in order. Click a row for its details.</p>
+    @if (Run.Spans.Count == 0)
+    {
+        <p class="sb-note">Send a prompt to see its timeline.</p>
+    }
+    else
+    {
+        <div class="sb-gantt" role="table" aria-label="Spans of the latest run">
+            <div class="sb-gantt-head" role="row">
+                <span role="columnheader">Span</span>
+                <span role="columnheader" class="sb-gantt-axis">
+                    @foreach (var tick in Ticks) { <span style="left:@Pct(tick)%">@AxisLabel(tick)</span> }
+                </span>
+            </div>
+            @foreach (var s in Visible)
+            {
+                <div class="sb-gantt-row" role="row" data-status="@s.Status.ToLowerInvariant()" style="--depth:@Depth(s)">
+                    <button type="button" class="sb-gantt-span" role="rowheader" aria-expanded="@(HasChildren(s) ? IsOpen(s).ToString().ToLowerInvariant() : null)"
+                            @onclick="() => Toggle(s)">
+                        <span class="sb-gantt-chev" aria-hidden="true">@(HasChildren(s) ? (IsOpen(s) ? "▾" : "▸") : "")</span>
+                        <span class="sb-gantt-icon" aria-hidden="true">@KindGlyph(s)</span>
+                        <span class="sb-gantt-text">
+                            <strong>@s.Name</strong>
+                            <small>@SubText(s)</small>
+                        </span>
+                        <span class="sb-gantt-state" aria-label="@s.Status">@StatusGlyph(s)</span>
+                    </button>
+                    <div class="sb-gantt-bar" role="cell">
+                        <span class="sb-gantt-fill" data-kind="@s.Kind.ToLowerInvariant()" style="left:@Pct(s.StartMs)%;width:@Width(s)%"></span>
+                        <em>@Duration(s)</em>
+                    </div>
+                </div>
+                @if (selected == s.Id)
+                {
+                    <div class="sb-gantt-detail" role="row">
+                        <dl class="sb-facts">
+                            <dt>Kind</dt><dd>@s.Kind</dd>
+                            <dt>Status</dt><dd>@(s.Approval ?? s.Status)</dd>
+                            @if (s.Agent is not null) { <dt>Agent</dt><dd>@s.Agent</dd> }
+                            @if (s.Target is not null) { <dt>Routed to</dt><dd>@s.Target</dd> }
+                            @if (!string.IsNullOrEmpty(s.Model)) { <dt>Model</dt><dd>@s.Model</dd> }
+                            @if (s.InputTokens is not null) { <dt>Tokens</dt><dd>@s.InputTokens in · @s.OutputTokens out</dd> }
+                            @if (s.Cost is not null) { <dt>Cost</dt><dd>$@s.Cost.Value.ToString("0.0000")</dd> }
+                            @if (s.Error is not null) { <dt>Error</dt><dd>@s.Error</dd> }
+                            @foreach (var a in s.Attributes.Where(a => a.Key != "api")) { <dt>@a.Key</dt><dd>@a.Value</dd> }
+                        </dl>
+                    </div>
+                }
+            }
+        </div>
+        <p class="sb-metrics">
+            Prompt decided by @(Run.Origin ?? "—") · @Run.GuardrailFindings guardrail finding@(Run.GuardrailFindings == 1 ? "" : "s") ·
+            @Run.FastPathAnswers fast-path answer@(Run.FastPathAnswers == 1 ? "" : "s") · @Run.ModelRouted routed by the model
+        </p>
+    }
+    <details class="sb-how">
+        <summary>How it works</summary>
+        <ol class="sb-how-list">
+            @foreach (var stage in Stages)
+            {
+                <li>
+                    <strong>@stage.Title</strong>
+                    <dl class="sb-facts"><dt>Why it is needed</dt><dd>@stage.Why</dd><dt>Purpose</dt><dd>@stage.Purpose</dd><dt>How to do it</dt><dd>@stage.How</dd></dl>
+                    <span class="sb-how-tags">@foreach (var api in stage.Apis) { <code>@api</code> }</span>
+                </li>
+            }
+        </ol>
+    </details>
+</section>
+
+@code {
+    private sealed record Stage(string Title, string Why, string Purpose, string How, string[] Apis);
+
+    private static readonly Stage[] Stages =
+    [
+        new("Prompt guard", "A prompt can carry an injection attempt or personal data, and a model would act on both.", "Check the prompt and block or mask risky input before any model sees it.",
+            "Create an SfGuardrails with your rules and run each prompt through it before routing.", ["SfGuardrails"]),
+        new("Router", "Sending every request to one agent with every tool is slower, costlier and riskier.", "Pick only the specialist agents the request needs.",
+            "Make one short RunAsync call whose reply is a small JSON decision, or answer greetings with a plain rule.", ["SfRunner.RunAsync"]),
+        new("Specialist agent", "One agent holding every instruction and tool mixes concerns and widens what a mistake can touch.", "Give each task area its own instructions and its own tools.",
+            "Create an SfRunner per agent, iterate RunStreamingAsync and handle each RunUpdate as it arrives.", ["SfRunner", "RunStreamingAsync", "RunUpdate"]),
+        new("Tools", "A model can only write text. Tools are how it reads data or changes the bank.", "Expose exactly the actions an agent may take, with checked inputs.",
+            "Define each tool as a RunnerTool: a name, a description, an input schema and a handler.", ["RunnerTool"]),
+        new("Approval", "Moving money cannot be undone, so the customer, not the model, has to decide.", "Pause risky tool calls until the customer approves or declines.",
+            "Mark the tool in SfToolAuthorization, show a review card, then continue with ResumeStream under the same run id.", ["SfToolAuthorization", "SfRunner.ResumeStream"]),
+        new("Audit trail", "Later you need to show who approved what, and a plain log can be edited.", "Keep a tamper-evident record of every tool decision and approval.",
+            "Give the governance setup an audit sink, and swap in a durable sink in production.", ["ComplianceAuditInMemorySink"])
+    ];
+
+    private readonly HashSet<string> collapsed = [];
+    private string? selected;
+
+    private WorkflowRunState Run => Workflow.Run;
+    private double Total => Math.Max(1000, Run.Spans.Max(s => s.EndMs ?? s.StartMs));
+    private double AxisEnd => Total <= 60_000 ? Math.Ceiling(Total / 10_000) * 10_000 : Math.Ceiling(Total / 60_000) * 60_000;
+    private IEnumerable<double> Ticks => Enumerable.Range(0, 5).Select(i => AxisEnd * i / 4);
+
+    private IEnumerable<TraceSpan> Visible => Run.Spans.Where(s => !AncestorCollapsed(s));
+    private bool AncestorCollapsed(TraceSpan s)
+    {
+        for (var parent = s.ParentId; parent is not null; parent = Run.Spans.FirstOrDefault(p => p.Id == parent)?.ParentId)
+            if (collapsed.Contains(parent)) return true;
+        return false;
+    }
+    private bool HasChildren(TraceSpan s) => Run.Spans.Any(c => c.ParentId == s.Id);
+    private bool IsOpen(TraceSpan s) => !collapsed.Contains(s.Id);
+    private int Depth(TraceSpan s)
+    {
+        var depth = 0;
+        for (var parent = s.ParentId; parent is not null; parent = Run.Spans.FirstOrDefault(p => p.Id == parent)?.ParentId) depth++;
+        return depth;
+    }
+
+    private void Toggle(TraceSpan s)
+    {
+        if (HasChildren(s) && !collapsed.Remove(s.Id)) collapsed.Add(s.Id);
+        selected = selected == s.Id ? null : s.Id;
+    }
+
+    private static string AxisLabel(double ms) => ms == 0 ? "0s" : ms >= 60_000 ? $"{ms / 60_000:0.#} min" : $"{ms / 1000:0.#}s";
+    private string Pct(double ms) => (ms / AxisEnd * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    private string Width(TraceSpan s) => Math.Max(0.6, ((s.EndMs ?? Total) - s.StartMs) / AxisEnd * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Duration(TraceSpan s) => s.EndMs is not { } end ? "running" : end - s.StartMs < 1000 ? $"{end - s.StartMs:0} ms" : $"{(end - s.StartMs) / 1000:0.0}s";
+
+    private static string KindGlyph(TraceSpan s) => s.Kind switch { "Agent" => "◆", "Model" => "✦", "Tool" => "⚙", "Approval" => "⏸", "Handoff" => "⇄", _ => "▣" };
+    private static string StatusGlyph(TraceSpan s) => s.Status switch { "Completed" => "✓", "Failed" => "✕", "Waiting" => "⌛", "Running" => "…", _ => "–" };
+
+    // The row's second line: tokens, where the router sent the prompt, provider and model; never an internal API name.
+    private static string SubText(TraceSpan s)
+    {
+        var parts = new List<string>();
+        if (s.Kind == "Agent" && !string.IsNullOrEmpty(s.Model)) parts.Add(s.Model);
+        if (s.InputTokens is not null) parts.Add($"{s.InputTokens + s.OutputTokens:N0} tokens");
+        if (s.Target is not null) parts.Add($"→ {s.Target}");
+        if (s.Kind == "Approval") parts.Add(s.Approval ?? "waiting");
+        if (s.Error is not null) parts.Add(s.Error);
+        return string.Join(" · ", parts);
+    }
+
+    protected override void OnInitialized() => Run.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Run.Changed -= OnChanged;
+}

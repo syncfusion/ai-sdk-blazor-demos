@@ -1,0 +1,80 @@
+@implements IDisposable
+@inject WorkflowHost Workflow
+@inject WorkflowRunner Runner
+@inject ProviderSession Provider
+
+@* Assistant tab: the AI AssistView for the bank (the example prompts are its suggestions) and the execution summary beside it. *@
+<div class="sb-wf">
+    <div class="sb-wf-main">
+        <div class="sb-wf-head">
+            <strong class="sb-wf-title">@ConversationTitle</strong>
+            <button type="button" class="sb-new" @onclick="() => assist?.NewConversationAsync()" disabled="@(Workflow.Prompts.Count == 0)"><Icon Paths="@Icon.Refresh" Size="16" />New</button>
+        </div>
+        <AiAssistHost @ref="assist" Id="wf-assist" Label="AI assistant" Title="@($"Hi {FirstName}, what would you like to do?")"
+                      Hint="Check your balance, review spending, send money or manage contacts."
+                      Placeholder="@(Workflow.OpenReview is not null ? OpenReviewText : "Ask a follow-up or run a new workflow...")"
+                      Prompts="Workflow.Prompts" Suggestions="@(Workflow.Prompts.Count == 0 ? Examples : NoSuggestions)"
+                      Respond="Runner.RunAsync" Tool="ToolCard" OnNew="NewChat" ToolbarNew="false" />
+    </div>
+    <aside class="sb-wf-aside">
+        <ErrorBoundary @key="1"><ChildContent><ExecutionSummary OnStop="() => assist?.Stop()" /></ChildContent><ErrorContent><p class="sb-note" role="alert">The execution summary could not be shown.</p></ErrorContent></ErrorBoundary>
+        <ErrorBoundary @key="2"><ChildContent><WorkflowDiagnostics /></ChildContent><ErrorContent><p class="sb-note" role="alert">Diagnostics could not be shown.</p></ErrorContent></ErrorBoundary>
+    </aside>
+</div>
+
+@code {
+    private static readonly List<string> Examples =
+    [
+        "Send $50 to Sarah Jenkins for dinner and tell me my remaining balance.",
+        "What did I spend on coffee last month?",
+        "Add Maria Lopez as a contact",
+        "Show my account details and QR code"
+    ];
+
+    private static readonly List<string> NoSuggestions = [];
+    private const string OpenReviewText = "Please confirm or cancel the open request first.";
+
+    private AiAssistHost? assist;
+
+    private string FirstName => Workflow.Session.Bank.Account.HolderName.Split(' ')[0];
+
+    // The conversation title is the first prompt, cut as TypeScript does (30 characters and an ellipsis).
+    private string ConversationTitle => Workflow.Prompts.FirstOrDefault()?.Prompt is { Length: > 0 } p ? (p.Length > 30 ? p[..30] + "…" : p) : "New conversation";
+
+    protected override void OnInitialized()
+    {
+        Provider.Changed += OnProviderChanged;
+        Workflow.Changed += OnChanged;
+    }
+
+    private RenderFragment<ToolBlock> ToolCard => block => builder =>
+    {
+        switch (block.Props)
+        {
+            case ReviewCardState review:
+                builder.OpenComponent<ReviewCard>(0);
+                builder.AddAttribute(1, nameof(ReviewCard.State), review);
+                builder.CloseComponent();
+                break;
+            case ResultCardState result:
+                builder.OpenComponent<ResultCard>(0);
+                builder.AddAttribute(1, nameof(ResultCard.Card), result);
+                builder.CloseComponent();
+                break;
+        }
+    };
+
+    private void NewChat() => Workflow.Reset(fresh: false);
+
+    // A new provider (or Disconnect) changes the model behind the runners: stop the run in progress.
+    private void OnProviderChanged() => InvokeAsync(() => { assist?.Stop(); StateHasChanged(); });
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Provider.Changed -= OnProviderChanged;
+        Workflow.Changed -= OnChanged;
+        assist?.Stop();
+    }
+}
