@@ -5,10 +5,6 @@
 
 <div class="sb-gen">
     <RequestCard Items="Items" SelectedId="@chosen" Busy="running" HasRun="@(chosen is not null)" OnSelect="Start" OnStop="Stop" OnAgain="AgainAsync" OnClear="Clear" />
-    @if (Session.Current is null)
-    {
-        <p class="sb-banner" role="status">Connect an AI provider to run this sample.</p>
-    }
     <div class="sb-gen-panel">
         @if (chosen is not null)
         {

@@ -2,6 +2,7 @@
 @page "/{SampleId}/{Tab}"
 @implements IDisposable
 @inject WorkflowHost Workflow
+@inject ProviderSession Session
 
 @if (sample is not null)
 {
@@ -9,14 +10,35 @@
     <div class="sb-head">
         <h1>@sample.Title</h1>
         <p class="sb-lead">@sample.Description</p>
-        <div class="sb-tabs" role="tablist" aria-label="@sample.Title">
-            @foreach (var t in tabs)
+        <div class="sb-toolbar">
+            <div class="sb-tabs" role="tablist" aria-label="@sample.Title">
+                @foreach (var t in tabs.Where(t => t.Id != "options"))
+                {
+                    <a role="tab" class="sb-tab @(t.Id == tab ? "active" : "")" aria-selected="@(t.Id == tab)" href="@($"{sample.Id}/{t.Id}")">@t.Label</a>
+                }
+            </div>
+            <button type="button" class="sb-settings-btn @(settingsOpen || tab == "options" ? "is-open" : "")" aria-haspopup="dialog" aria-expanded="@(settingsOpen ? "true" : "false")" @onclick="() => settingsOpen = !settingsOpen">
+                <svg class="sb-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+                Settings<Icon Paths="@Icon.Chevron" Size="16" />
+            </button>
+            @if (settingsOpen)
             {
-                <a role="tab" class="sb-tab @(t.Id == tab ? "active" : "")" aria-selected="@(t.Id == tab)" href="@($"{sample.Id}/{t.Id}")">@t.Label</a>
+                <div class="sb-settings-backdrop" @onclick="() => settingsOpen = false"></div>
+                <div class="sb-settings-pop" role="dialog" aria-label="Settings" @onkeydown="OnSettingsKey">
+                    <h2 class="sb-settings-title">Settings</h2>
+                    <div class="sb-settings-body"><ErrorBoundary>@Options</ErrorBoundary></div>
+                </div>
             }
         </div>
     </div>
-    <section class="sb-panel" role="tabpanel">
+    @if (Session.Current is null && !Session.IsOnline)
+    {
+        <div class="sb-connect" role="status">
+            <span>Connect an AI provider to run this sample.</span>
+            <button type="button" class="e-btn e-primary e-small" @onclick="() => OpenProvider?.Invoke()">Connect AI provider</button>
+        </div>
+    }
+    <section class="sb-panel @(tab is "code" or "api" or "app" ? "sb-panel--flush" : tab == "demo" && sample.Id is "models-fallback" or "diagnostics" ? "sb-panel--bare" : "")" role="tabpanel">
       <ErrorBoundary @key="@($"{sample.Id}/{tab}")">
         <ChildContent>
         @switch (tab)
@@ -27,9 +49,6 @@
             case "demo" when sample.Id == "tools-approval":
                 <ToolsApprovalDemo />
                 break;
-            case "options" when sample.Id == "tools-approval":
-                <ToolsOptions />
-                break;
             case "app" when sample.Id == "ai-workflow":
                 <BankingApp />
                 break;
@@ -39,26 +58,14 @@
             case "timeline" when sample.Id == "ai-workflow":
                 <RunTimeline />
                 break;
-            case "options" when sample.Id == "ai-workflow":
-                <WorkflowOptions />
-                break;
             case "demo" when sample.Id == "models-fallback":
                 <FallbackDemo />
-                break;
-            case "options" when sample.Id == "models-fallback":
-                <FallbackOptions />
                 break;
             case "demo" when sample.Id == "structured-output":
                 <StructuredDemo />
                 break;
-            case "options" when sample.Id == "structured-output":
-                <StructuredOptions />
-                break;
             case "demo" when sample.Id == "diagnostics":
                 <DiagnosticsDemo />
-                break;
-            case "options" when sample.Id == "diagnostics":
-                <DiagnosticsOptions />
                 break;
             case "code":
                 <CodeTab SampleId="@sample.Id" />
@@ -67,7 +74,7 @@
                 <ApiTab SampleId="@sample.Id" />
                 break;
             case "options":
-                <GenerationOptions />
+                @Options
                 break;
             default:
                 <p class="sb-note">This sample is not migrated to Blazor yet. See docs/gap-report.md.</p>
@@ -96,6 +103,26 @@ else
     private IReadOnlyList<TabInfo> tabs = [];
 
     private string? visiting;
+    private bool settingsOpen;
+
+    [CascadingParameter(Name = "OpenProvider")] private Action? OpenProvider { get; set; }
+
+    private void OnSettingsKey(KeyboardEventArgs e) { if (e.Key == "Escape") settingsOpen = false; }
+
+    private RenderFragment Options => builder =>
+    {
+        var type = sample?.Id switch
+        {
+            "tools-approval" => typeof(ToolsOptions),
+            "ai-workflow" => typeof(WorkflowOptions),
+            "models-fallback" => typeof(FallbackOptions),
+            "structured-output" => typeof(StructuredOptions),
+            "diagnostics" => typeof(DiagnosticsOptions),
+            _ => typeof(GenerationOptions)
+        };
+        builder.OpenComponent(0, type);
+        builder.CloseComponent();
+    };
 
     // Leaving the All functionalities sample ends the visit: the next visit starts with a new bank and an empty conversation.
     private void EndVisit()
@@ -103,12 +130,21 @@ else
         if (visiting == "ai-workflow") Workflow.Reset(fresh: true);
     }
 
-    public void Dispose() => EndVisit();
+    protected override void OnInitialized() => Session.Changed += OnSessionChanged;
+
+    private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Session.Changed -= OnSessionChanged;
+        EndVisit();
+    }
 
     protected override void OnParametersSet()
     {
         if (visiting != SampleId) EndVisit();
         visiting = SampleId;
+        settingsOpen = false;
         sample = SampleCatalog.Find(SampleId);
         if (sample is null)
         {

@@ -3,27 +3,23 @@
 
 @if (files.Count == 0)
 {
-    <p class="sb-note" role="status">The source files are not available in this build.</p>
+    <p class="pg-empty" role="status">The source files are not available in this build.</p>
 }
 else
 {
-    <div class="sb-code">
-        <ul class="sb-tree" aria-label="Files">
-            @foreach (var f in files)
-            {
-                <li>
-                    <button class="sb-file @(f.Path == selected?.Path ? "active" : "")" aria-current="@(f.Path == selected?.Path ? "true" : null)" @onclick="() => Select(f)">@System.IO.Path.GetFileName(f.Path)</button>
-                </li>
-            }
-        </ul>
+    <div class="source-panel">
+        <nav class="file-tree" aria-label="Sample files">
+            <span class="file-tree__label">Sample files</span>
+            @Tree(root)
+        </nav>
         @if (selected is not null)
         {
-            <div class="sb-code-main">
-                <div class="sb-code-bar">
-                    <span class="sb-breadcrumb">@selected.Path.Replace("/", " › ")</span>
-                    <button class="sb-btn secondary" @onclick="CopyAsync">@(copied ? "Copied" : "Copy file")</button>
+            <div class="source-viewer">
+                <div class="source-bar">
+                    <span class="source-path">@selected.Path.Replace("/", " / ")</span>
+                    <button type="button" class="e-btn e-small source-copy" @onclick="CopyAsync">@(copied ? "Copied" : "Copy file")</button>
                 </div>
-                <pre class="sb-source" tabindex="0"><code>@selected.Content</code></pre>
+                <pre class="source-code" tabindex="0"><span class="source-gutter" aria-hidden="true">@Gutter</span><code>@((MarkupString)Highlight(selected.Content))</code></pre>
             </div>
         }
     </div>
@@ -36,12 +32,83 @@ else
     private SourceFile? selected;
     private bool copied;
     private string loadedFor = "";
+    private Node root = new();
+    private readonly HashSet<string> collapsed = [];
+
+    private sealed class Node
+    {
+        public string Name = "", Path = "";
+        public SourceFile? File;
+        public SortedDictionary<string, Node> Kids = new(StringComparer.Ordinal);
+    }
+
+    private string Gutter => selected is null ? "" : string.Join('\n', Enumerable.Range(1, selected.Content.Split('\n').Length));
+
+    private RenderFragment Tree(Node n) => @<ul class="file-tree__list">
+        @foreach (var k in n.Kids.Values.OrderBy(x => x.File is null ? 0 : 1).ThenBy(x => x.Name, StringComparer.Ordinal))
+        {
+            var kid = k;
+            <li>
+                @if (kid.File is null)
+                {
+                    <button type="button" class="file-tree__row file-tree__dir" aria-expanded="@(collapsed.Contains(kid.Path) ? "false" : "true")" @onclick="() => Toggle(kid.Path)"><span class="file-tree__chevron"></span><span class="file-tree__name">@kid.Name</span></button>
+                    @if (!collapsed.Contains(kid.Path)) { @Tree(kid) }
+                }
+                else
+                {
+                    <button type="button" class="file-tree__row file-tree__file" aria-current="@(kid.File.Path == selected?.Path ? "true" : "false")" @onclick="() => Select(kid.File)"><span class="file-tree__name">@kid.Name</span></button>
+                }
+            </li>
+        }
+    </ul>;
+
+    private void Toggle(string path) { if (!collapsed.Remove(path)) collapsed.Add(path); }
+
+    private static Node BuildTree(IReadOnlyList<SourceFile> files)
+    {
+        var top = new Node();
+        foreach (var f in files)
+        {
+            var node = top;
+            var parts = f.Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var path = string.Join('/', parts.Take(i + 1));
+                if (!node.Kids.TryGetValue(parts[i], out var next)) node.Kids[parts[i]] = next = new Node { Name = parts[i], Path = path };
+                node = next;
+            }
+            node.File = f;
+        }
+        return top;
+    }
+
+    private static readonly HashSet<string> Keywords = new(("abstract as async await base bool break case catch class const continue decimal default delegate do double else enum event false finally float for foreach if in init int interface internal is lock long namespace new null object out override params private protected public readonly record ref required return sealed short static string struct switch this throw true try typeof using var virtual void while yield get set value with when export import from let function of undefined").Split(' '));
+    private static readonly System.Text.RegularExpressions.Regex Token = new(@"(/\*[\s\S]*?\*/|//[^\n]*)|(@?\$?""(?:\\.|""""|[^""\\\n])*""|'(?:\\.|[^'\\\n])*')|\b([A-Za-z_$][\w$]*)\b|(\d+(?:\.\d+)?)");
+
+    /// <summary>Minimal C# highlighting; every piece of the source is HTML-encoded, so the text is never parsed as markup.</summary>
+    private static string Highlight(string code)
+    {
+        var sb = new System.Text.StringBuilder();
+        var last = 0;
+        foreach (System.Text.RegularExpressions.Match m in Token.Matches(code))
+        {
+            if (m.Groups[3].Success && !Keywords.Contains(m.Value)) continue;
+            sb.Append(System.Net.WebUtility.HtmlEncode(code[last..m.Index]));
+            var cls = m.Groups[1].Success ? "tok-comment" : m.Groups[2].Success ? "tok-string" : m.Groups[3].Success ? "tok-keyword" : "tok-number";
+            sb.Append("<span class=\"").Append(cls).Append("\">").Append(System.Net.WebUtility.HtmlEncode(m.Value)).Append("</span>");
+            last = m.Index + m.Length;
+        }
+        sb.Append(System.Net.WebUtility.HtmlEncode(code[last..]));
+        return sb.ToString();
+    }
 
     protected override async Task OnParametersSetAsync()
     {
         if (loadedFor == SampleId) return;
         loadedFor = SampleId;
         files = await Store.LoadAsync(SampleId);
+        root = BuildTree(files);
+        collapsed.Clear();
         selected = files.FirstOrDefault();
     }
 

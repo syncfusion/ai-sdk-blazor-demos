@@ -5,7 +5,8 @@ window.sbTheme = {
     const dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const link = document.getElementById('sb-sf-theme');
-    if (link) link.setAttribute('href', `_content/Syncfusion.Blazor.Themes/bootstrap5${dark ? '-dark' : ''}.css`);
+    if (link) link.setAttribute('href', `_content/Syncfusion.Blazor.Themes/material3${dark ? '-dark' : ''}.css`);
+    document.documentElement.classList.toggle('e-dark-mode', dark);
   },
   get() { try { return localStorage.getItem('sb-theme') || 'system'; } catch { return 'system'; } },
   set(mode) { try { localStorage.setItem('sb-theme', mode); } catch { /* storage unavailable: applies for this visit */ } this.apply(mode); }

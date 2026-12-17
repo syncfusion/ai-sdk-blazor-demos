@@ -5,10 +5,6 @@
 
 <div class="sb-diag">
     <div class="sb-diag-main">
-        @if (Provider.Current is null)
-        {
-            <p class="sb-banner" role="status">Connect an AI provider to run this sample. Use the AI provider button in the header.</p>
-        }
         <RequestCard Items="Items" SelectedId="@chosen" Busy="busy" HasRun="@(chosen is not null)" ShowAgain="false" OnSelect="StartAsync" OnStop="Stop" OnClear="ClearAll" Status="@status" />
         @if (chosen is not null)
         {

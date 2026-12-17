@@ -7,11 +7,6 @@
 <div class="sb-gen">
     <RequestCard Items="Items" SelectedId="@(state.Phase != Phase.Idle ? chosen : null)" Busy="Running" HasRun="@(state.Phase != Phase.Idle)"
                  OnSelect="item => Start(item.Id)" OnStop="Stop" OnAgain="() => Start(chosen)" OnClear="Clear" />
-    @if (Session.Current is null)
-    {
-        <p class="sb-banner" role="status">Connect an AI provider to run this sample.</p>
-    }
-
     @if (state.Phase == Phase.Error)
     {
         <div class="sb-banner" role="alert">

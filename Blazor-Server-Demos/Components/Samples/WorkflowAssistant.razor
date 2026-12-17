@@ -6,10 +6,6 @@
 @* Assistant tab: the AI AssistView for the bank (the example prompts are its suggestions) and the execution summary beside it. *@
 <div class="sb-wf">
     <div class="sb-wf-main">
-        @if (Provider.Current is null)
-        {
-            <p class="sb-banner" role="status">Connect an AI provider to run this sample. Use the AI provider button in the header.</p>
-        }
         <div class="sb-wf-head">
             <strong class="sb-wf-title">@ConversationTitle</strong>
             <button type="button" class="sb-new" @onclick="() => assist?.NewConversationAsync()" disabled="@(Workflow.Prompts.Count == 0)"><Icon Paths="@Icon.Refresh" Size="16" />New</button>

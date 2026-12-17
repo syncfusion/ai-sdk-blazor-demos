@@ -1,10 +1,11 @@
-<svg class="sb-ico @Class" viewBox="0 0 24 24" width="@Size" height="@Size" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">@((MarkupString)Paths)</svg>
+<svg class="sb-ico @Class" viewBox="0 0 24 24" width="@Size" height="@Size" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">@((MarkupString)Paths)</svg>
 
 @code {
     [Parameter, EditorRequired] public string Paths { get; set; } = "";
     [Parameter] public int Size { get; set; } = 20;
     [Parameter] public string? Class { get; set; }
 
+    public const string Plug = "<path d=\"M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4\"/>";
     public const string Back = "<path d=\"M20 12H5M11 6l-6 6 6 6\"/>";
     public const string Arrow = "<path d=\"M5 12h14M13 6l6 6-6 6\"/>";
     public const string Check = "<path d=\"M5 12.5l4.5 4.5L19 7.5\"/>";

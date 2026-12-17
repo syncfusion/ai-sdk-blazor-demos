@@ -21,29 +21,42 @@
         <div class="sb-header-end">
             @if (HostingSwitch is { } other)
             {
-                <a class="sb-host-switch" href="@other.Url" data-enhance-nav="false" title="Run these samples on @other.Label">@other.Label</a>
+                <a class="app-header__button sb-host-switch" href="@other.Url" data-enhance-nav="false" title="Run these samples on @other.Label">@other.Label</a>
             }
-            <div class="sb-theme">
-                <svg class="sb-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
-                <span class="sb-theme-label">Theme</span>
-                <SbSelect Items="themes" Value="@theme" ValueChanged="OnThemeChanged" Class="sb-dd-theme" aria-label="Theme" title="Theme" />
+            <div class="sb-theme-wrap">
+                <button type="button" class="app-header__button app-theme-menu" aria-haspopup="menu" aria-expanded="@(themeOpen ? "true" : "false")" aria-label="Theme" @onclick="() => themeOpen = !themeOpen">
+                    <svg class="sb-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
+                    <span class="app-header__label">Theme</span>
+                    <Icon Paths="@Icon.Chevron" Size="16" />
+                </button>
+                @if (themeOpen)
+                {
+                    <div class="sb-theme-backdrop" @onclick="() => themeOpen = false"></div>
+                    <ul class="sb-theme-pop" role="menu" aria-label="Theme">
+                        @foreach (var t in themes)
+                        {
+                            var value = t.Value;
+                            <li role="none"><button type="button" role="menuitemradio" aria-checked="@(theme == value ? "true" : "false")" class="@(theme == value ? "is-selected" : "")" @onclick="() => OnThemeChanged(value)">@t.Text</button></li>
+                        }
+                    </ul>
+                }
             </div>
             @if (Session.Current is { } c)
             {
                 @if (Session.IsOnline)
                 {
-                    <span class="sb-chip connected"><Icon Paths="@Icon.Check" Size="16" />@c.Info.Provider connected</span>
+                    <span class="app-header__chip is-live"><Icon Paths="@Icon.Check" Size="16" />@c.Info.Provider connected</span>
                 }
                 else
                 {
-                    <button class="sb-chip connected" @onclick="() => dialog?.Open()" aria-haspopup="dialog">
+                    <button type="button" class="e-btn e-primary app-header__provider is-connected" @onclick="OpenDialog" aria-haspopup="dialog">
                         <Icon Paths="@Icon.Check" Size="16" />@c.Info.Provider connected<Icon Paths="@Icon.Chevron" Size="16" />
                     </button>
                 }
             }
             else if (!Session.IsOnline)
             {
-                <button class="sb-chip" @onclick="() => dialog?.Open()" aria-haspopup="dialog">Connect AI provider</button>
+                <button type="button" class="e-btn e-primary app-header__provider" @onclick="OpenDialog" aria-haspopup="dialog"><Icon Paths="@Icon.Plug" Size="18" /><span>Connect AI provider</span></button>
             }
         </div>
     </header>
@@ -60,11 +73,11 @@
         }
         <main id="main" class="sb-main" tabindex="-1">
             @* Online, the page is rebuilt once when the visitor id arrives, so a sample that rendered "connect a provider" before it picks up the provider. *@
-            <div @key="Session.VisitorId" style="display: contents">@if (ready) { @Body }</div>
+            <CascadingValue Name="OpenProvider" Value="(Action)OpenDialog" IsFixed="true"><div @key="Session.VisitorId" style="display: contents">@if (ready) { @Body }</div></CascadingValue>
         </main>
     </div>
     <footer class="sb-footer">
-        <span>Samples are for demonstration purposes. AI-generated output may be inaccurate. @(Session.IsOnline ? "Prompts are sent to a shared demo AI service, with a daily usage limit for each visitor." : "Live requests may incur provider charges.")</span>
+        <span>Samples are for demonstration purposes. AI-generated output may be inaccurate. @(Session.IsOnline ? "Prompts are sent to a shared demo AI service, with a daily usage limit for each visitor." : "Prompts are sent to your connected AI provider and may incur provider charges.")</span>
         <span class="sb-footer-end">© @DateTime.Now.Year Syncfusion, Inc. All Rights Reserved. <a href="https://www.syncfusion.com/privacy">Privacy Policy</a> <a href="https://www.syncfusion.com/cookie-policy">Cookie Policy</a></span>
     </footer>
 </div>
@@ -76,6 +89,9 @@
     private string theme = "system";
 
     private bool ready;
+    private bool themeOpen;
+
+    private void OpenDialog() => dialog?.Open();
 
     // Online, one site serves both hosting models side by side (/blazor/server/ and /blazor/wasm/); this link opens the same page on the other one.
     private (string Label, string Url)? HostingSwitch
@@ -111,6 +127,7 @@
     private async Task OnThemeChanged(string value)
     {
         theme = value;
+        themeOpen = false;
         await Js.InvokeVoidAsync("sbTheme.set", theme);
     }
 

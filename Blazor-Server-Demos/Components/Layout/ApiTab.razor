@@ -2,20 +2,22 @@
 
 @if (entries.Count == 0)
 {
-    <p class="sb-note" role="status">No SDK APIs are used by this sample yet.</p>
+    <p class="pg-empty" role="status">This sample uses no AI SDK API yet.</p>
 }
 else
 {
-    <div class="sb-cards">
-        @foreach (var e in entries)
-        {
-            <article class="sb-card">
-                <h2>@e.Name</h2>
-                <p class="sb-metrics">@e.Package · @e.Kind</p>
-                <p>@e.Description</p>
-                <a href="@e.Url" target="_blank" rel="noopener noreferrer">Class reference</a>
-            </article>
-        }
+    <div class="api-panel">
+        <ul class="api-cards">
+            @foreach (var e in entries)
+            {
+                <li class="api-card">
+                    <h3 class="api-card__name">@e.Name</h3>
+                    <p class="api-card__ns">@e.Package · @e.Kind</p>
+                    <p class="api-card__desc">@e.Description</p>
+                    <a class="api-card__link" href="@e.Url" target="_blank" rel="noopener noreferrer">API reference ↗</a>
+                </li>
+            }
+        </ul>
     </div>
 }
 

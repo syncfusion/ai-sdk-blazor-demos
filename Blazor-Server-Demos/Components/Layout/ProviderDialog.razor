@@ -5,7 +5,7 @@
 {
     <div class="sb-backdrop">
         <div class="sb-dialog" @ref="panel" role="dialog" aria-modal="true" aria-labelledby="pd-title" tabindex="-1" @onkeydown="OnKey">
-            <div class="sb-dialog-head"><h2 id="pd-title">AI provider settings</h2><button type="button" class="sb-eye" @onclick="Close" aria-label="Close">✕</button></div>
+            <div class="sb-dialog-head"><h2 id="pd-title">Provider connection</h2><button type="button" class="sb-eye" @onclick="Close" aria-label="Close">✕</button></div>
             @if (Session.Current is { } c)
             {
                 <p class="sb-banner ok" role="status">Connected to @c.Info.Provider (@c.Info.Model)@(c.Info.KeyHint.Length > 0 ? $", key {c.Info.KeyHint}" : "").</p>

@@ -125,12 +125,12 @@ public sealed class ProviderSession(IConfiguration configuration)
         if (Env("ANTHROPIC_API_KEY") is { } anthropicKey)
         {
             var model = Env("ANTHROPIC_MODEL") ?? "claude-sonnet-5-5";
-            list.Add(new("anthropic", "Anthropic", model, "anthropic", () => new AnthropicProvider { Name = SessionName, ModelId = model, ApiKey = anthropicKey }));
+            list.Add(new("anthropic", "Anthropic", model, "anthropic", () => new AnthropicProvider { Name = SessionName, ModelId = model, ApiKey = anthropicKey, Endpoint = AnthropicEndpoint(Env("ANTHROPIC_ENDPOINT")) }));
         }
         if (Env("GEMINI_API_KEY") is { } geminiKey)
         {
             var model = Env("GEMINI_MODEL") ?? "gemini-3.8-flash";
-            list.Add(new("gemini", "Google Gemini", model, "gemini", () => new GeminiProvider { Name = SessionName, ModelId = model, ApiKey = geminiKey }));
+            list.Add(new("gemini", "Google Gemini", model, "gemini", () => new GeminiProvider { Name = SessionName, ModelId = model, ApiKey = geminiKey, Endpoint = GeminiEndpoint(Env("GEMINI_ENDPOINT")) }));
         }
         if (Env("BEDROCK_ACCESS_KEY_ID") is { } accessKey && Env("BEDROCK_SECRET_ACCESS_KEY") is { } secretKey)
         {
@@ -161,6 +161,22 @@ public sealed class ProviderSession(IConfiguration configuration)
                 }));
         }
         return list;
+    }
+
+    /// <summary>An Azure AI Foundry resource serves the Anthropic API under /anthropic; the SDK adds /v1/messages.</summary>
+    private static Uri? AnthropicEndpoint(string? raw)
+    {
+        if (raw is null || !Uri.TryCreate(raw, UriKind.Absolute, out var uri)) return null;
+        return uri.Host.EndsWith(".services.ai.azure.com", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.Trim('/').Length == 0
+            ? new Uri(uri, "/anthropic") : uri;
+    }
+
+    /// <summary>The SDK adds /models/{model}:generateContent, so a base that already ends in /models is trimmed back to /v1beta.</summary>
+    private static Uri? GeminiEndpoint(string? raw)
+    {
+        var trimmed = raw?.TrimEnd('/');
+        if (trimmed is not null && trimmed.EndsWith("/models", StringComparison.OrdinalIgnoreCase)) trimmed = trimmed[..^"/models".Length];
+        return trimmed is not null && Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ? uri : null;
     }
 
     private static readonly Dictionary<string, string> KindLabel = new()

@@ -6,10 +6,6 @@
 
 <div class="sb-gen">
     <RequestCard Items="Items" SelectedId="@chosen" Busy="running" HasRun="@(chosen is not null)" OnSelect="Start" OnStop="Stop" OnAgain="RunAsync" OnClear="Clear" />
-    @if (Session.Current is null)
-    {
-        <p class="sb-banner" role="status">Connect an AI provider to run this sample.</p>
-    }
     <div class="sb-gen-panel">
         @if (chosen is not null)
         {
@@ -74,9 +70,9 @@
 
     private static readonly IReadOnlyList<RequestCard.Item> Items =
     [
-        new("refund", "Refund $45 on ORD-88421 (asks for approval)", "Issue a $45.00 refund for order #ORD-88421 and notify the billing channel."),
-        new("address", "Change address for #84920 (asks for approval)", "Change the delivery address for order #84920 to 742 Evergreen Terrace, Portland, OR 97201"),
-        new("lookup", "Look up order #84920 (read-only, no approval)", "Look up order #84920")
+        new("refund", "Refund $45 on ORD-88421 – asks for approval", "Issue a $45.00 refund for order #ORD-88421 and notify the billing channel."),
+        new("address", "Change address for #84920 – asks for approval", "Change the delivery address for order #84920 to 742 Evergreen Terrace, Portland, OR 97201"),
+        new("lookup", "Look up order #84920 – runs without approval", "Look up order #84920")
     ];
 
     private string? chosen;
