@@ -15,6 +15,7 @@
     <PackageReference Include="Syncfusion.AI.Diagnostics" Version="*" />
     <PackageReference Include="Syncfusion.Blazor.InteractiveChat" Version="*" />
     <PackageReference Include="Syncfusion.Blazor.A2UI" Version="*" />
-    <PackageReference Include="Syncfusion.Blazor.Themes" Version="*" />
+    <!-- Keep the theme on the same major as the Blazor controls (A2UI pins them); a newer theme renames CSS classes and leaves the AI AssistView unstyled. -->
+    <PackageReference Include="Syncfusion.Blazor.Themes" Version="35.*" />
   </ItemGroup>
 </Project>

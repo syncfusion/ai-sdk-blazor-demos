@@ -112,3 +112,16 @@ window.sbVisitor = {
     }
   }
 };
+
+// Radio-group keyboard (recipient tiles): arrows move the choice and focus, Home/End jump; only the chosen tile is a Tab stop, so Tab leaves the group.
+document.addEventListener('keydown', (e) => {
+  const tile = e.target.closest?.('.bk-recipients [role="radio"]');
+  if (!tile) return;
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (step === undefined && e.key !== 'Home' && e.key !== 'End') return;
+  const all = [...tile.parentElement.querySelectorAll('[role="radio"]')];
+  const at = all.indexOf(tile);
+  const next = all[e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : Math.min(all.length - 1, Math.max(0, at + step))];
+  e.preventDefault();
+  if (next !== tile) { next.click(); next.focus(); }
+});

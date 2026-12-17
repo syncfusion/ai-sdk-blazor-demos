@@ -46,7 +46,7 @@
                     <label>API key
                         <span class="sb-secret">
                             <input type="@(showKey ? "text" : "password")" @bind="body.ApiKey" autocomplete="off" placeholder="Paste your API key" />
-                            <button type="button" class="sb-eye" @onclick="() => showKey = !showKey" aria-label="@(showKey ? "Hide API key" : "Show API key")" aria-pressed="@showKey"><Icon Paths="@Icon.Eye" Size="18" /></button>
+                            <button type="button" class="sb-eye" @onclick="() => showKey = !showKey" aria-label="@(showKey ? "Hide API key" : "Show API key")" aria-pressed="@(showKey ? "true" : "false")"><Icon Paths="@Icon.Eye" Size="18" /></button>
                         </span>
                     </label>
                     @Err("apiKey")

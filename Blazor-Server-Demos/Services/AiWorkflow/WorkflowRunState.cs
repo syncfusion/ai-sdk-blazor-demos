@@ -432,7 +432,8 @@ public sealed class WorkflowRunState(Func<double>? clock = null)
         else if (Steps[1].State == StepState.Active) SetStep(1, StepState.Declined, "Stopped");
         if (result == SummaryStatus.Completed && answered) SetStep(2, StepState.Done);
         else if (result == SummaryStatus.Failed) SetStep(2, StepState.Declined);
-        else SetStep(2, StepState.Pending, result == SummaryStatus.Stopped ? "Stopped" : "");
+        else if (result == SummaryStatus.Stopped) SetStep(2, StepState.Skipped, "Stopped");
+        else SetStep(2, StepState.Pending);
         Status = result;
         Notify();
     }

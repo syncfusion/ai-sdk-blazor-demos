@@ -5,11 +5,11 @@
 <div class="sb-gen">
     <GenerationSettings />
     <label>Retry attempts per provider
-        <input type="number" min="@FallbackSettings.RetryMin" max="@FallbackSettings.RetryMax" step="1" value="@Settings.Retry" @onchange="e => Apply(e, v => retry = v)" aria-describedby="fb-retry-help" />
+        <SbNumber Value="@Settings.Retry.ToString()" ValueChanged="v => Apply(v, x => retry = x)" Min="FallbackSettings.RetryMin" Max="FallbackSettings.RetryMax" Step="1" aria-label="Retry attempts per provider" aria-describedby="fb-retry-help" />
     </label>
     <p id="fb-retry-help" class="sb-help">Attempts on one provider before the router moves on, the first one included. 1 means no retry.</p>
     <label>Backoff (milliseconds)
-        <input type="number" min="@FallbackSettings.BackoffMin" max="@FallbackSettings.BackoffMax" step="50" value="@Settings.BackoffMs" @onchange="e => Apply(e, v => backoff = v)" aria-describedby="fb-backoff-help" />
+        <SbNumber Value="@Settings.BackoffMs.ToString()" ValueChanged="v => Apply(v, x => backoff = x)" Min="FallbackSettings.BackoffMin" Max="FallbackSettings.BackoffMax" Step="50" aria-label="Backoff (milliseconds)" aria-describedby="fb-backoff-help" />
     </label>
     <p id="fb-backoff-help" class="sb-help">Wait before the first retry. The wait doubles for each further retry.</p>
     <label>Failure to simulate
@@ -23,10 +23,10 @@
     private int retry, backoff;
     private string? error;
 
-    private void Apply(ChangeEventArgs e, Action<int> set)
+    private void Apply(string? text, Action<int> set)
     {
         retry = Settings.Retry; backoff = Settings.BackoffMs;
-        if (!int.TryParse(e.Value?.ToString(), out var value)) { error = "Enter a whole number."; return; }
+        if (!int.TryParse(text, out var value)) { error = "Enter a whole number."; return; }
         set(value);
         error = FallbackSettings.Check(retry, backoff);
         if (error is not null) return;

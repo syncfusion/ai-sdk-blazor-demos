@@ -26,7 +26,7 @@
                         <div class="bk-balance-top"><span>Available balance</span></div>
                         <div class="bk-balance-amount">
                             <strong aria-live="polite">@(hidden ? "$ ••••••" : Format(Bank.Account.Balance))</strong>
-                            <button type="button" class="bk-balance-toggle" aria-pressed="@hidden" aria-label="@(hidden ? "Show balance" : "Hide balance")" @onclick="() => hidden = !hidden">@(hidden ? "Show" : "Hide")</button>
+                            <button type="button" class="bk-balance-toggle" aria-pressed="@(hidden ? "true" : "false")" aria-label="@(hidden ? "Show balance" : "Hide balance")" @onclick="() => hidden = !hidden">@(hidden ? "Show" : "Hide")</button>
                         </div>
                         <div class="bk-balance-bottom"><span>Account @Last4(ContactRules.StripSeparators(Bank.Account.AccountNumber))</span><span class="bk-active"><i aria-hidden="true"></i>Active</span></div>
                         <p class="bk-note">Daily transfer limit @Format(limit.Limit) · @Format(limit.Remaining) left today</p>
@@ -48,12 +48,12 @@
                     <h2 class="sb-sr">Send money</h2>
                     <h3 class="bk-section-title">Recent Recipients</h3>
                     <div class="bk-recipients" role="radiogroup" aria-label="Recent recipients">
-                        <button type="button" class="bk-recipient" role="radio" aria-checked="@(selected == "")" @onclick='() => Select("")'>
+                        <button type="button" class="bk-recipient" role="radio" aria-checked="@(selected == "" ? "true" : "false")" tabindex="@(selected == "" ? 0 : -1)" @onclick='() => Select("")'>
                             <span class="bk-recipient-add" aria-hidden="true">+</span><span class="bk-recipient-name">New Contact</span><span class="bk-recipient-sub">Add details</span>
                         </button>
                         @foreach (var c in Bank.Contacts)
                         {
-                            <button type="button" class="bk-recipient" role="radio" aria-checked="@(selected == c.Id)" @onclick="() => Select(c.Id)">
+                            <button type="button" class="bk-recipient" role="radio" aria-checked="@(selected == c.Id ? "true" : "false")" tabindex="@(selected == c.Id ? 0 : -1)" @onclick="() => Select(c.Id)">
                                 <span class="bk-avatar" aria-hidden="true">@Initials(c.Name)</span>
                                 <span class="bk-recipient-name">@c.Name</span>
                                 <span class="bk-recipient-sub">@Masked(c.AccountNumber)</span>
@@ -167,7 +167,7 @@
                     <div class="bk-chips" role="group" aria-label="Filter by type">
                         @foreach (var (id, label) in Kinds)
                         {
-                            <button type="button" class="bk-chip" aria-pressed="@(kind == id)" @onclick="() => kind = id">@label</button>
+                            <button type="button" class="bk-chip" aria-pressed="@(kind == id ? "true" : "false")" @onclick="() => kind = id">@label</button>
                         }
                     </div>
                     <div class="bk-days">

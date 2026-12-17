@@ -545,7 +545,8 @@ a { color:var(--accent); }
 .sb-tile-icon { width:44px; height:44px; border-radius:12px; background:var(--tile); color:var(--tile-fg); }
 .sb-tag { padding:2px 10px; border-radius:6px; background:var(--panel); color:var(--muted); font-size:12px; font-weight:600; line-height:18px; }
 .sb-card h2 { margin:4px 0 0; font:700 18px/1.25 var(--font-head); }
-.sb-card p { flex:1; margin:0; color:var(--muted); font-size:14px; }
+.sb-card p { margin:0; color:var(--muted); font-size:14px; }
+.sb-cards .sb-card p { flex:1; }
 .sb-open { margin-top:0; gap:6px; font-size:14px; font-weight:600; }
 
 /* Sample frame: nav card on the left, header card + banner + content card on the right. */
@@ -629,9 +630,9 @@ a { color:var(--accent); }
 .sb-shell.landing .sb-main { padding:0; }
 
 /* Form fields: 40px outlined fields, 14px/600 labels, 12px hints. */
-input:not([type=checkbox]):not([type=radio]), select, textarea { min-height:40px; padding:0 12px; border:1px solid var(--outline); border-radius:4px; background:transparent; color:var(--fg); font:inherit; }
+input:not(.e-input):not([type=checkbox]):not([type=radio]), select, textarea { min-height:40px; padding:0 12px; border:1px solid var(--outline); border-radius:4px; background:transparent; color:var(--fg); font:inherit; }
 textarea { padding:8px 12px; }
-input:not([type=checkbox]):not([type=radio]):focus, select:focus, textarea:focus { outline:0; border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+input:not(.e-input):not([type=checkbox]):not([type=radio]):focus, select:focus, textarea:focus { outline:0; border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
 .sb-settings-body label, .sb-dialog label { font-weight:600; font-size:14px; gap:6px; }
 .sb-help, .sb-settings-body .sb-help { color:var(--muted); font-size:12px; margin:4px 0 0; }
 .sb-settings-body > * > label, .sb-settings-body label { margin:0 0 16px; }
@@ -678,3 +679,35 @@ input:not([type=checkbox]):not([type=radio]):focus, select:focus, textarea:focus
 .bk-balance-toggle { border-color:color-mix(in srgb, var(--accent-fg) 60%, transparent); color:var(--accent-fg); }
 .bk-balance .bk-note { color:color-mix(in srgb, var(--accent-fg) 85%, transparent); }
 .bk-action { flex-direction:row; justify-content:center; padding:8px 12px; min-height:48px; }
+
+/* Dark surfaces: pills and tiles that were fixed light colours follow the theme. */
+:root[data-theme="dark"] .sb-notice { background:#453420; color:#ffd790; }
+:root[data-theme="dark"] .sb-badge.warn, :root[data-theme="dark"] .sb-badge.risk { background:#453420; color:#ffd790; border-color:#7a5a2a; }
+:root[data-theme="dark"] .bk-avatar { background:var(--accent-soft); color:var(--on-accent-soft); }
+:root[data-theme="dark"] .bk-recipient-status, :root[data-theme="dark"] .bk-status, :root[data-theme="dark"] .bk-tx-icon.is-credit { background:var(--ok-soft); color:var(--ok); border-color:transparent; }
+:root[data-theme="dark"] .is-blocked, :root[data-theme="dark"] .is-accountClosed { background:#49292a !important; color:#ffdad6 !important; }
+:root[data-theme="dark"] .is-bankUnavailable, :root[data-theme="dark"] .is-verificationRequired { background:#453420 !important; color:#ffd790 !important; }
+.bk-recipients { padding:6px 6px 10px; }
+.bk-recipient[aria-checked="true"] { box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.bk-chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+.bk-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+.bkapp-link[aria-current="page"] { background:var(--accent-soft); color:var(--on-accent-soft); }
+
+/* Result and approval cards inside the AI AssistView: theme surface and readable text in both modes. */
+.sb-assist .e-response .sb-card { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:12px; padding:16px; height:auto; }
+.sb-assist .e-response .sb-card h3 { margin:0 0 8px; font:600 15px/1.4 var(--font-head); color:var(--fg); }
+.sb-assist .e-response .sb-facts dt { color:var(--muted); }
+.sb-assist .e-response .sb-facts dd { color:var(--fg); }
+.sb-assist .e-response .sb-metrics, .sb-assist .e-response .sb-countdown { color:var(--muted); }
+
+/* Run timeline: chevron, icon and state sit in equal 20px boxes so expandable and plain rows line up. */
+.sb-gantt-span { align-items:center; }
+.sb-gantt-chev, .sb-gantt-icon { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; flex:none; line-height:1; }
+
+/* Numeric field: the Syncfusion NumericTextBox (spin buttons inside the field), kept to a sensible width. */
+.sb-num.e-input-group, .sb-num.e-numeric { width:100%; max-width:200px; }
+.sb-settings-body label .sb-num { margin-top:2px; }
+
+/* Native scrollbars and form controls follow the theme. */
+:root { color-scheme:light; }
+:root[data-theme="dark"] { color-scheme:dark; }

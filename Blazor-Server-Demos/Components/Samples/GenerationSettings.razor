@@ -2,13 +2,13 @@
 
 <div class="sb-settings">
     <label>Temperature (@ModelOptions.TemperatureMin–@ModelOptions.TemperatureMax)
-        <input type="number" min="@ModelOptions.TemperatureMin" max="@ModelOptions.TemperatureMax" step="0.1" value="@temperatureText"
-               @onchange="e => { temperatureText = e.Value?.ToString(); Apply(); }" aria-invalid="@(Problem("temperature") is not null)" aria-describedby="gs-temperature-error" />
+        <SbNumber Value="@temperatureText" ValueChanged="v => { temperatureText = v; Apply(); }" Min="ModelOptions.TemperatureMin" Max="ModelOptions.TemperatureMax" Step="ModelOptions.TemperatureStep" Format="0.0"
+                  aria-label="Temperature" aria-invalid="@(Problem("temperature") is not null ? "true" : "false")" aria-describedby="gs-temperature-error" />
     </label>
     @if (Problem("temperature") is { } t) { <p id="gs-temperature-error" class="sb-error" role="alert">@t</p> }
     <label>Max output tokens (@ModelOptions.MaxTokensMin–@ModelOptions.MaxTokensMax)
-        <input type="number" min="@ModelOptions.MaxTokensMin" max="@ModelOptions.MaxTokensMax" step="@ModelOptions.MaxTokensStep" value="@maxTokensText"
-               @onchange="e => { maxTokensText = e.Value?.ToString(); Apply(); }" aria-invalid="@(Problem("maxOutputTokens") is not null)" aria-describedby="gs-max-error" />
+        <SbNumber Value="@maxTokensText" ValueChanged="v => { maxTokensText = v; Apply(); }" Min="ModelOptions.MaxTokensMin" Max="ModelOptions.MaxTokensMax" Step="ModelOptions.MaxTokensStep" Format="0"
+                  aria-label="Max output tokens" aria-invalid="@(Problem("maxOutputTokens") is not null ? "true" : "false")" aria-describedby="gs-max-error" />
     </label>
     @if (Problem("maxOutputTokens") is { } m) { <p id="gs-max-error" class="sb-error" role="alert">@m</p> }
     <p class="sb-help">Used by every sample on the next run. An out-of-range value is rejected and the previous value is kept.</p>

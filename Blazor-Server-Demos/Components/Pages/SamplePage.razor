@@ -14,7 +14,7 @@
             <div class="sb-tabs" role="tablist" aria-label="@sample.Title">
                 @foreach (var t in tabs.Where(t => t.Id != "options"))
                 {
-                    <a role="tab" class="sb-tab @(t.Id == tab ? "active" : "")" aria-selected="@(t.Id == tab)" href="@($"{sample.Id}/{t.Id}")">@t.Label</a>
+                    <a role="tab" class="sb-tab @(t.Id == tab ? "active" : "")" aria-selected="@(t.Id == tab ? "true" : "false")" href="@($"{sample.Id}/{t.Id}")">@t.Label</a>
                 }
             </div>
             <button type="button" class="sb-settings-btn @(settingsOpen || tab == "options" ? "is-open" : "")" aria-haspopup="dialog" aria-expanded="@(settingsOpen ? "true" : "false")" @onclick="() => settingsOpen = !settingsOpen">
