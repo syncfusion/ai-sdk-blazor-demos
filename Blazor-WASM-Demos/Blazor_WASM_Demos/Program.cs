@@ -13,6 +13,11 @@ builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 
 builder.Services.AddSingleton<SessionRegistry>();
 
 var app = builder.Build();
+// Hosted behind a reverse proxy under a sub-path (for example /blazor/server): PathBase env var, X-Forwarded-* from the proxy. Unset locally.
+if (app.Configuration["PathBase"] is { Length: > 0 } pathBase) app.UsePathBase(pathBase);
+app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto, ForwardLimit = null });
+// Explicit, after UsePathBase: the implicit routing middleware would match endpoints before the base is stripped.
+app.UseRouting();
 // Same-origin rule for every request that is not a static file: another site's page cannot drive the AI endpoints.
 app.Use(async (context, next) =>
 {
@@ -37,5 +42,11 @@ app.Use(async (context, next) =>
     }
     await next();
 });
-app.MapFallbackToFile("index.html");
+// index.html carries <base href="/">; under a path base it must name that base so _framework, api/ and css/ resolve.
+app.MapFallback(async context =>
+{
+    var html = await File.ReadAllTextAsync(app.Environment.WebRootFileProvider.GetFileInfo("index.html").PhysicalPath!);
+    context.Response.ContentType = "text/html; charset=utf-8";
+    await context.Response.WriteAsync(html.Replace("<base href=\"/\" />", $"<base href=\"{context.Request.PathBase}/\" />"));
+});
 app.Run();

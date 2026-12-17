@@ -31,6 +31,6 @@ public sealed record WireCatalogEntry(string Id, string Label, bool Configured);
 
 public sealed record WireServerProvider(string Id, string Label, string Model, string? Kind);
 
-public sealed record WireState(IReadOnlyList<WireCatalogEntry> Catalog, IReadOnlyList<WireServerProvider> Servers, WireConnection? Connection);
+public sealed record WireState(IReadOnlyList<WireCatalogEntry> Catalog, IReadOnlyList<WireServerProvider> Servers, WireConnection? Connection, bool Online = false);
 
 public sealed record WireConnectResult(WireConnection? Connection, IReadOnlyList<FieldError>? Errors);

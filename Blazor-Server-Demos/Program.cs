@@ -30,6 +30,9 @@ builder.Services.AddScoped<Blazor.SampleBrowser.Services.AiWorkflow.WorkflowHost
 builder.Services.AddScoped<Blazor.SampleBrowser.Services.AiWorkflow.WorkflowRunner>();
 
 var app = builder.Build();
+// Hosted behind a reverse proxy under a sub-path (for example /blazor/server): PathBase env var, X-Forwarded-* from the proxy. Unset locally.
+if (app.Configuration["PathBase"] is { Length: > 0 } pathBase) app.UsePathBase(pathBase);
+app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto, ForwardLimit = null });
 if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 // A page of another site cannot open the circuit or call the app: a different Origin host gets 403.

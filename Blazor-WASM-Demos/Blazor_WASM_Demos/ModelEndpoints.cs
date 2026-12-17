@@ -25,12 +25,13 @@ public static class ModelEndpoints
             return Json(new WireState(
                 session.Catalog().Select(c => new WireCatalogEntry(c.Id, c.Label, c.Configured)).ToList(),
                 session.ServerProviders().Select(p => new WireServerProvider(p.Id, p.Label, p.Model, p.Kind)).ToList(),
-                session.Current is { } access ? Connection(access) : null));
+                session.Current is { } access ? Connection(access) : null, session.IsOnline));
         });
 
         // The body holds a key: it is never logged or echoed.
-        ai.MapPost("/connect", async (HttpContext http, SessionRegistry registry, CancellationToken cancellationToken) =>
+        ai.MapPost("/connect", async (HttpContext http, SessionRegistry registry, IConfiguration configuration, CancellationToken cancellationToken) =>
         {
+            if (configuration["OnlineDemo:AiServiceUrl"] is { Length: > 0 }) return Json(new WireConnectResult(null, [new("banner", "The provider is fixed by the server.")]), 403);
             var entry = registry.Resolve(http, create: true)!;
             ConnectBody? body;
             try { body = await JsonSerializer.DeserializeAsync<ConnectBody>(http.Request.Body, JsonWireFormat.Options, cancellationToken); }
@@ -56,7 +57,38 @@ public static class ModelEndpoints
 
         ai.MapPost("/model", ModelAsync);
 
+        // Online: the browser's OpenAIProvider talks to these two routes; the shared token stays here and is added on the way to the AI service.
+        app.MapMethods("/api/ai-sdk/v1/{**rest}", ["GET", "POST"], OnlineProxyAsync);
+
         app.MapGet("/api/source/{sample}", (string sample) => Json(SourceFiles.Load(sample), 200));
+    }
+
+    private static readonly HttpClient Upstream = new() { Timeout = Timeout.InfiniteTimeSpan };
+
+    private static async Task OnlineProxyAsync(HttpContext http, string rest, IConfiguration configuration, CancellationToken cancellationToken)
+    {
+        var url = configuration["OnlineDemo:AiServiceUrl"]?.TrimEnd('/');
+        var visitor = http.Request.Headers[OnlineDemo.VisitorHeader].ToString();
+        if (url is not { Length: > 0 } || rest is not ("chat/completions" or "quota") || !OnlineDemo.VisitorIdPattern().IsMatch(visitor))
+        {
+            http.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        using var request = new HttpRequestMessage(new HttpMethod(http.Request.Method), $"{url}/api/ai-sdk/v1/{rest}");
+        request.Headers.Authorization = new("Bearer", configuration["OnlineDemo:Token"]);
+        request.Headers.TryAddWithoutValidation(OnlineDemo.VisitorHeader, visitor);
+        if (http.Request.Method == "POST") request.Content = new StreamContent(http.Request.Body) { Headers = { ContentType = new("application/json") } };
+        HttpResponseMessage response;
+        try { response = await Upstream.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken); }
+        catch (HttpRequestException)
+        {
+            http.Response.StatusCode = StatusCodes.Status502BadGateway;
+            return;
+        }
+        using var _ = response;
+        http.Response.StatusCode = (int)response.StatusCode;
+        http.Response.ContentType = response.Content.Headers.ContentType?.ToString();
+        await response.Content.CopyToAsync(http.Response.Body, cancellationToken);
     }
 
     private static IResult Json<T>(T value, int status = 200) =>

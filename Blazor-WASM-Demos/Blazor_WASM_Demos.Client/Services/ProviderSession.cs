@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Blazor.SampleBrowser.Services.HostModel;
 using Syncfusion.AI.Contract;
+using Syncfusion.AI.Providers;
 
 namespace Blazor.SampleBrowser.Services;
 
@@ -17,7 +18,50 @@ public sealed class ProviderSession(HttpClient http)
     private volatile ModelAccess? current;
     private bool initialized;
 
-    public ModelAccess? Current => current;
+    private ModelAccess? online;
+
+    /// <summary>True for the online demo (the host reports it): the provider is fixed by the host and there is nothing to connect.</summary>
+    public bool IsOnline { get; private set; }
+
+    /// <summary>The browser's visitor id (online only). Runs wait for it, so no call reaches the service without one.</summary>
+    public string? VisitorId { get; private set; }
+
+    public void SetVisitorId(string? id)
+    {
+        if (!IsOnline || id is null || !OnlineDemo.VisitorIdPattern().IsMatch(id)) return;
+        VisitorId = id;
+        Changed?.Invoke();
+    }
+
+    public ModelAccess? Current => IsOnline ? (VisitorId is null ? null : online ??= CreateOnline()) : current;
+
+    // The SDK's OpenAI provider pointed at the host's passthrough: the host adds the shared token, so the browser never holds it.
+    private ModelAccess CreateOnline() => new(
+        new OpenAIProvider
+        {
+            Name = "session", ModelId = "demo", ApiKey = "online", Endpoint = new Uri(http.BaseAddress!, "api/ai-sdk/v1"),
+            HttpClient = new HttpClient(new VisitorIdHandler(() => VisitorId))
+        },
+        new SessionInfo("OpenAI", "openai", "", ""));
+
+    /// <summary>The service's limit message when the visitor is out of tokens, else null. A host that cannot be asked does not block the run.</summary>
+    public async Task<string?> OnlineLimitAsync(CancellationToken cancellationToken)
+    {
+        if (!IsOnline || VisitorId is null) return null;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "api/ai-sdk/v1/quota");
+            request.Headers.TryAddWithoutValidation(OnlineDemo.VisitorHeader, VisitorId);
+            using var response = await http.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode) return null;
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            return body.TryGetProperty("exhausted", out var exhausted) && exhausted.GetBoolean() ? body.GetProperty("message").GetString() : null;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Raised when the connection changes (connect, switch, disconnect), so a running sample can stop its run.</summary>
     public event Action? Changed;
@@ -30,6 +74,7 @@ public sealed class ProviderSession(HttpClient http)
         {
             var state = await http.GetFromJsonAsync<WireState>("api/ai/state", JsonWireFormat.Options, cancellationToken);
             if (state is null) return;
+            IsOnline = state.Online;
             catalog = state.Catalog;
             servers = state.Servers;
             current = state.Connection is { } connection ? Access(connection) : null;
@@ -49,6 +94,7 @@ public sealed class ProviderSession(HttpClient http)
 
     public void Disconnect()
     {
+        if (IsOnline) return;
         current = null;
         Changed?.Invoke();
         _ = SendDisconnectAsync();
