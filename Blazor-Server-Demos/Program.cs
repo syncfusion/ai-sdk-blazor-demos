@@ -3,7 +3,8 @@ using Blazor.SampleBrowser.Services;
 using Syncfusion.Blazor;
 using Syncfusion.Licensing;
 
-var licenseKey = "";
+// Set SYNCFUSION_LICENSE_KEY on the host; leave the fallback empty in source.
+var licenseKey = Environment.GetEnvironmentVariable("SYNCFUSION_LICENSE_KEY") ?? "";
 SyncfusionLicenseProvider.RegisterLicense(licenseKey);
 var builder = WebApplication.CreateBuilder(args);
 // Library assets (_content/Syncfusion.*, _framework) are only mapped automatically in Development;

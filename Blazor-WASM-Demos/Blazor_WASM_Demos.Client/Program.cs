@@ -10,9 +10,15 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Syncfusion.Blazor;
 using Syncfusion.Licensing;
 
-var licenseKey = "";
-SyncfusionLicenseProvider.RegisterLicense(licenseKey);
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
+// The host hands over its license key (SYNCFUSION_LICENSE_KEY) before any Syncfusion component renders.
+try
+{
+    using var licenseHttp = new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) };
+    if (await licenseHttp.GetStringAsync("api/license") is { Length: > 0 } licenseKey)
+        SyncfusionLicenseProvider.RegisterLicense(licenseKey);
+}
+catch (HttpRequestException) { /* no host key: Syncfusion shows its trial message */ }
 
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
