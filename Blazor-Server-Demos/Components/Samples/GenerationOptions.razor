@@ -1,14 +1,21 @@
-@inject ModelOptions Options
+@inherits SampleOptionsBase
 
-<div class="sb-gen">
-    <GenerationSettings />
-    <label>Response mode
-        <SbSelect Items="ModeOptions" Value="@Options.ResponseMode" ValueChanged="OnMode" aria-label="Response mode" aria-describedby="go-mode-help" />
-    </label>
-    <p id="go-mode-help" class="sb-help">Stream shows each piece as it arrives; Buffered shows the finished answer at once. A run keeps the mode it started with.</p>
-</div>
+<SettingsForm Changed="Changed" Status="@Status" OnReset="Reset" OnApply="Apply">
+    <ModelFields Temperature="Temperature" MaxTokens="MaxTokens" Changed="Refresh" />
+    <SettingsSelect Draft="mode" Id="opt-mode" Label="Response mode" Items="ModeOptions" Changed="Refresh" />
+</SettingsForm>
 
 @code {
-    private static readonly SbSelect.SbOption[] ModeOptions = [new("stream", "Stream"), new("buffered", "Buffered")];
-    private void OnMode(string value) => Options.ResponseMode = value == "buffered" ? "buffered" : "stream";
+    private static readonly SbSelect.SbOption[] ModeOptions = [new("stream", "Stream (RunStreamingAsync)"), new("buffered", "Buffered (RunAsync)")];
+    private FieldDraft mode = default!;
+
+    protected override IReadOnlyList<FieldDraft> Extra => [mode];
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        mode = new(Options.ResponseMode, "stream");
+    }
+
+    protected override void CommitExtra() => Options.ResponseMode = mode.Text == "buffered" ? "buffered" : "stream";
 }

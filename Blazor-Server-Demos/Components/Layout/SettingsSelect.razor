@@ -1,0 +1,17 @@
+<div class="opt-field">
+    <label class="opt-label" for="@Id">@Label</label>
+    <SbSelect Items="Items" Value="@Draft.Text" ValueChanged="Commit" id="@Id" aria-label="@Label" aria-describedby="@($"{Id}-help {Id}-error")" />
+    <p class="opt-help" id="@($"{Id}-help")">@(string.Join(' ', new[] { Help, $"Default: {Items.FirstOrDefault(i => i.Value == Draft.Default)?.Text ?? Draft.Default}." }.Where(s => !string.IsNullOrEmpty(s))))</p>
+    <p class="opt-error" id="@($"{Id}-error")" role="alert">@Draft.Error</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FieldDraft Draft { get; set; } = default!;
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Help { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<SbSelect.SbOption> Items { get; set; } = [];
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task Commit(string value) { Draft.Set(value); return Changed.InvokeAsync(); }
+}
