@@ -114,9 +114,12 @@
     public void Dispose() => Session.Changed -= OnConnectionChanged;
 
     // A sample reads the connection when it renders, so the page waits for it (instant here, one request in the WebAssembly app).
+    private Task? init;
+
     protected override async Task OnInitializedAsync()
     {
-        await Session.InitializeAsync();
+        init = Session.InitializeAsync();
+        await init;
         ready = true;
     }
 
@@ -138,6 +141,8 @@
             try
             {
                 theme = await Js.InvokeAsync<string>("sbTheme.get");
+                // In WebAssembly the host state arrives after the first render: IsOnline is only known once the init is done.
+                if (init is not null) await init;
                 if (Session.IsOnline) Session.SetVisitorId(await Js.InvokeAsync<string>("sbVisitor.id"));
                 StateHasChanged();
             }
