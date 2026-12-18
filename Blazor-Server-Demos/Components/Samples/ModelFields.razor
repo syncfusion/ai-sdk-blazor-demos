@@ -1,0 +1,11 @@
+@* Temperature and Max output tokens, the first fields of every sample's Settings. *@
+<SettingsNumber Draft="Temperature" Id="opt-temperature" Label="Temperature" Help="Lower values give more deterministic answers."
+                Min="ModelOptions.TemperatureMin" Max="ModelOptions.TemperatureMax" Step="ModelOptions.TemperatureStep" Format="0.0" Changed="Changed" />
+<SettingsNumber Draft="MaxTokens" Id="opt-maxOutputTokens" Label="Max output tokens" Help="The most tokens one model call may write."
+                Min="ModelOptions.MaxTokensMin" Max="ModelOptions.MaxTokensMax" Step="ModelOptions.MaxTokensStep" Format="0" Changed="Changed" />
+
+@code {
+    [Parameter, EditorRequired] public FieldDraft Temperature { get; set; } = default!;
+    [Parameter, EditorRequired] public FieldDraft MaxTokens { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+}
