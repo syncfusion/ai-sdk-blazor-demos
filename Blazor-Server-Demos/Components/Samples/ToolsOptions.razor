@@ -1,3 +1,5 @@
-<div class="sb-gen">
-    <GenerationSettings />
-</div>
+@inherits SampleOptionsBase
+
+<SettingsForm Changed="Changed" Status="@Status" OnReset="Reset" OnApply="Apply">
+    <ModelFields Temperature="Temperature" MaxTokens="MaxTokens" Changed="Refresh" />
+</SettingsForm>

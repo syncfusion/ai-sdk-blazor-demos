@@ -1,0 +1,26 @@
+<div class="opt-field">
+    <label class="opt-label" for="@Id">@Label</label>
+    <span class="opt-ctl" @oninput="OnType">
+        <SbNumber Value="@Draft.Bound" ValueChanged="Commit" Min="Min" Max="Max" Step="Step" Format="@Format" id="@Id" aria-label="@Label"
+                  aria-invalid="@(Draft.Error is null ? "false" : "true")" aria-describedby="@($"{Id}-help {Id}-error")" />
+    </span>
+    <p class="opt-help" id="@($"{Id}-help")">@(string.Join(' ', new[] { Help, $"Default: {Draft.Default}{(Unit is null ? "" : " " + Unit)}." }.Where(s => !string.IsNullOrEmpty(s))))</p>
+    <p class="opt-error" id="@($"{Id}-error")" role="alert">@Draft.Error</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FieldDraft Draft { get; set; } = default!;
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public string? Unit { get; set; }
+    [Parameter] public double Min { get; set; }
+    [Parameter] public double Max { get; set; }
+    [Parameter] public double Step { get; set; } = 1;
+    [Parameter] public string Format { get; set; } = "0";
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task OnType(ChangeEventArgs e) { Draft.Text = e.Value?.ToString() ?? ""; return Changed.InvokeAsync(); }
+
+    private Task Commit(string? value) { Draft.Set(value); return Changed.InvokeAsync(); }
+}

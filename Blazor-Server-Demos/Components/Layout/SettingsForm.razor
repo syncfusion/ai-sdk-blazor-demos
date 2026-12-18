@@ -1,0 +1,19 @@
+@* The shell of a sample's Settings form: fields, a status line, "Reset to defaults" and "Apply" (enabled only while a field differs from the applied value). *@
+<form class="opt-form" novalidate @onsubmit="OnApply" @onsubmit:preventDefault>
+    <div class="opt-fields">@ChildContent</div>
+    <div class="opt-footer">
+        <p class="opt-status" role="status">@Status</p>
+        <div class="opt-actions">
+            <button type="button" class="e-btn" @onclick="OnReset">Reset to defaults</button>
+            <button type="submit" class="e-btn e-primary" disabled="@(!Changed)">Apply</button>
+        </div>
+    </div>
+</form>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public bool Changed { get; set; }
+    [Parameter] public string? Status { get; set; }
+    [Parameter] public EventCallback OnReset { get; set; }
+    [Parameter] public EventCallback OnApply { get; set; }
+}
