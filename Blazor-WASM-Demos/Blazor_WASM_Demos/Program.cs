@@ -2,7 +2,8 @@ using Blazor.SampleBrowser.Host;
 using Blazor.SampleBrowser.Services;
 using Syncfusion.Licensing;
 
-var licenseKey = "";
+// Set SYNCFUSION_LICENSE_KEY on the host; leave the fallback empty in source.
+var licenseKey = Environment.GetEnvironmentVariable("SYNCFUSION_LICENSE_KEY") ?? "";
 SyncfusionLicenseProvider.RegisterLicense(licenseKey);
 var builder = WebApplication.CreateBuilder(args);
 // Library assets (_content/*) are only mapped automatically in Development.
@@ -29,6 +30,8 @@ app.Use(async (context, next) =>
     await next();
 });
 app.MapModelEndpoints();
+// The WASM client registers the key in the browser, where Syncfusion validates it; it cannot read the host environment.
+app.MapGet("/api/license", () => Results.Text(licenseKey, "text/plain"));
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles();
 // A file-like or asset path that matches no file is a 404, never index.html (HTML served for a script or style).
