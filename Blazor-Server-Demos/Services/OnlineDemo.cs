@@ -10,6 +10,10 @@ namespace Blazor.SampleBrowser.Services;
 public static partial class OnlineDemo
 {
     public const string VisitorHeader = "X-Visitor-Id";
+    public const string PlatformHeader = "X-Platform";
+
+    /// <summary>The hosted path base without slashes (aspnetcore, aspnetmvc, blazor-server, blazor-wasm); the service uses it to label this app's usage. Empty when run locally.</summary>
+    public static string Platform { get; } = (Environment.GetEnvironmentVariable("PathBase") ?? "").Trim('/').Replace('/', '-');
 
     [GeneratedRegex(@"^[\w-]{8,128}$")]
     public static partial Regex VisitorIdPattern();
@@ -22,6 +26,8 @@ public sealed class VisitorIdHandler(Func<string?> visitorId) : DelegatingHandle
     {
         if (visitorId() is { Length: > 0 } id)
             request.Headers.TryAddWithoutValidation(OnlineDemo.VisitorHeader, id);
+        if (OnlineDemo.Platform.Length > 0)
+            request.Headers.TryAddWithoutValidation(OnlineDemo.PlatformHeader, OnlineDemo.Platform);
         return base.SendAsync(request, cancellationToken);
     }
 }
