@@ -1,7 +1,7 @@
 @using Syncfusion.Blazor.DropDowns
 
 <SfDropDownList TValue="string" TItem="SbOption" DataSource="Items" Value="Value" ValueChanged="OnValue" Enabled="!Disabled"
-                CssClass="@("sb-dd e-outline " + Class)" PopupHeight="320px" PopupWidth="auto" Placeholder="@Placeholder"
+                CssClass="@("sb-dd e-outline " + Class)" PopupHeight="320px" PopupWidth="100%" Placeholder="@Placeholder"
                 ShowClearButton="false" AllowFiltering="false"
                 @attributes="Extra">
     <DropDownListFieldSettings Value="Value" Text="Text" />
