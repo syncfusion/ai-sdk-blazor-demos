@@ -124,12 +124,13 @@ input, select, textarea { font:inherit; padding:6px 8px; border:1px solid var(--
 .sb-wf-title { font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sb-new { display:inline-flex; align-items:center; gap:6px; border:0; background:transparent; color:var(--fg); font:inherit; cursor:pointer; padding:4px 8px; border-radius:6px; }
 .sb-new:hover:not(:disabled) { background:var(--panel); }
-.sb-new:disabled { opacity:.45; cursor:not-allowed; }
+.sb-new:disabled { opacity:.65; cursor:not-allowed; }
 .sb-assist { height:clamp(420px, calc(100vh - 420px), 70vh); min-height:420px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-.sb-assist .e-aiassistview, .sb-assist .e-assist-shell { background:var(--bg); }
+.sb-assist .e-aiassistview, .sb-assist .e-assist-shell, .sb-assist .e-assist-main { background:var(--bg); color:var(--fg); }
+.sb-assist .e-assist-composer { background:var(--bg); border:1px solid var(--outline); }
 /* Suggestions are full-width rows, as in the React browser. */
 .sb-assist .e-assist-suggestions { flex-direction:column; flex-wrap:nowrap; align-items:stretch; }
-.sb-assist .e-assist-suggestion { width:100%; text-align:left; white-space:normal; }
+.sb-assist .e-assist-suggestion { background:transparent; width:100%; text-align:left; white-space:normal; }
 .sb-assist-banner { text-align:center; padding:24px 12px; }
 .sb-assist-banner .e-assistview-icon:before { font-size:35px; }
 .sb-facts { display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; margin:8px 0; }
@@ -223,6 +224,7 @@ body { background:var(--page); }
 .e-ddl.e-popup { min-width:160px; }
 .e-ddl.e-popup .e-list-item { min-height:40px; line-height:40px; }
 .sb-dd-row { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.sb-dd-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sb-dd-check { color:var(--accent); font-weight:700; }
 .sb-chip { display:inline-flex; align-items:center; gap:8px; padding:10px 16px; border-radius:6px; font-weight:600; }
 .sb-chip.connected { background:#dcfce7; color:#166534; border-color:#bbf7d0; }
