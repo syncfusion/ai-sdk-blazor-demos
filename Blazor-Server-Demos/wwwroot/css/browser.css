@@ -126,6 +126,10 @@ input, select, textarea { font:inherit; padding:6px 8px; border:1px solid var(--
 .sb-new:hover:not(:disabled) { background:var(--panel); }
 .sb-new:disabled { opacity:.45; cursor:not-allowed; }
 .sb-assist { height:clamp(420px, calc(100vh - 420px), 70vh); min-height:420px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.sb-assist .e-aiassistview, .sb-assist .e-assist-shell { background:var(--bg); }
+/* Suggestions are full-width rows, as in the React browser. */
+.sb-assist .e-assist-suggestions { flex-direction:column; flex-wrap:nowrap; align-items:stretch; }
+.sb-assist .e-assist-suggestion { width:100%; text-align:left; white-space:normal; }
 .sb-assist-banner { text-align:center; padding:24px 12px; }
 .sb-assist-banner .e-assistview-icon:before { font-size:35px; }
 .sb-facts { display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; margin:8px 0; }
