@@ -26,7 +26,7 @@
                 <div class="sb-settings-backdrop" @onclick="() => settingsOpen = false"></div>
                 <div class="sb-settings-pop" role="dialog" aria-label="Settings" @onkeydown="OnSettingsKey">
                     <h2 class="sb-settings-title">Settings</h2>
-                    <div class="sb-settings-body"><ErrorBoundary>@Options</ErrorBoundary></div>
+                    <div class="sb-settings-body"><ErrorBoundary><CascadingValue Name="SettingsApplied" Value="CloseSettings">@Options</CascadingValue></ErrorBoundary></div>
                 </div>
             }
         </div>
@@ -106,6 +106,8 @@ else
     private bool settingsOpen;
 
     [CascadingParameter(Name = "OpenProvider")] private Action? OpenProvider { get; set; }
+
+    private Action CloseSettings => () => { settingsOpen = false; StateHasChanged(); };
 
     private void OnSettingsKey(KeyboardEventArgs e) { if (e.Key == "Escape") settingsOpen = false; }
 

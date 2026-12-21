@@ -45,7 +45,7 @@ public sealed record OutcomeContext(IReadOnlyList<string> Ids, IReadOnlyList<str
 /// <summary>The logic with no UI: model lists, scenarios and the reading of a run record into attempt rows (TypeScript <c>fallback.ts</c>).</summary>
 public static class FallbackPolicy
 {
-    public const string Prompt = "Explain cloud computing in simple terms.";
+    public const string Prompt = "Draft a polite reply to a customer whose order arrived late, and offer a refund or a replacement.";
     public const string FallbackTag = "503";
     public const string ConnectedId = "session";
     public const string FallbackModelChoiceId = "fallback";
