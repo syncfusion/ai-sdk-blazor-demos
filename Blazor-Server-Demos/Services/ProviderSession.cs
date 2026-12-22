@@ -48,7 +48,7 @@ public sealed class ProviderSession(IConfiguration configuration)
             Name = SessionName, ModelId = "demo", ApiKey = token, Endpoint = new Uri(OnlineUrl + "/api/ai-sdk/v1"),
             HttpClient = new HttpClient(new VisitorIdHandler(() => VisitorId))
         };
-        return new ModelAccess(provider, new SessionInfo("OpenAI", "openai", "", ""));
+        return new ModelAccess(provider, new SessionInfo("AI", "openai", "", ""));
     }
 
     /// <summary>The service's limit message when the visitor is out of tokens (or the demo is at capacity), else null. A service that cannot be asked does not block the run.</summary>

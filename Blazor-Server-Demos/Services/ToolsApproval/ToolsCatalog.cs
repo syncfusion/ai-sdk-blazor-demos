@@ -145,24 +145,25 @@ public sealed class ToolsAuthorization(ToolsData data) : IToolAuthorizationEnfor
         Task.FromResult(declaredTools);
 
     public Task<bool> AuthorizeExecutionAsync(ToolCall call, TenantIdentityContext identity, CancellationToken ct = default) =>
-        Task.FromResult(Decide(call, identity) != "denied");
+        Task.FromResult(Decide(call, identity) != ToolAuthorizationDecisionKind.Denied);
 
-    public Task<string> EvaluatePolicyAsync(ToolCall call, TenantIdentityContext identity, CancellationToken ct = default) =>
+    // Explicit, so an SDK signature change fails the build instead of falling back to the approve-all default.
+    Task<ToolAuthorizationDecisionKind> IToolAuthorizationEnforcer.EvaluatePolicyAsync(ToolCall call, TenantIdentityContext identity, CancellationToken ct) =>
         Task.FromResult(Decide(call, identity));
 
-    private string Decide(ToolCall call, TenantIdentityContext identity)
+    private ToolAuthorizationDecisionKind Decide(ToolCall call, TenantIdentityContext identity)
     {
         if (ToolScopes.TryGetValue(call.Name, out var need) && !identity.Roles.Contains(need))
         {
             Reasons[call.Id] = $"Missing {need} scope.";
-            return "denied";
+            return ToolAuthorizationDecisionKind.Denied;
         }
         if (TenantOf(call.InputJson) is { } tenant && tenant != identity.TenantId)
         {
             Reasons[call.Id] = "The order belongs to another tenant.";
-            return "denied";
+            return ToolAuthorizationDecisionKind.Denied;
         }
-        return Gated.Contains(call.Name) ? "requires_user_approval" : "approved";
+        return Gated.Contains(call.Name) ? ToolAuthorizationDecisionKind.RequiresUserApproval : ToolAuthorizationDecisionKind.Approved;
     }
 
     private string? TenantOf(string inputJson)

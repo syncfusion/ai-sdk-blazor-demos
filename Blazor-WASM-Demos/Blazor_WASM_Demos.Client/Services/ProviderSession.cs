@@ -42,7 +42,7 @@ public sealed class ProviderSession(HttpClient http)
             Name = "session", ModelId = "demo", ApiKey = "online", Endpoint = new Uri(http.BaseAddress!, "api/ai-sdk/v1"),
             HttpClient = new HttpClient(new VisitorIdHandler(() => VisitorId))
         },
-        new SessionInfo("OpenAI", "openai", "", ""));
+        new SessionInfo("AI", "openai", "", ""));
 
     /// <summary>The service's limit message when the visitor is out of tokens, else null. A host that cannot be asked does not block the run.</summary>
     public async Task<string?> OnlineLimitAsync(CancellationToken cancellationToken)
