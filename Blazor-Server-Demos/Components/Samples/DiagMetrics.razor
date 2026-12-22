@@ -12,7 +12,7 @@ else if (Run.Record is null)
 }
 else
 {
-    <div class="sb-tiles">
+    <div class="sb-tiles sb-metric-tiles">
         @foreach (var (label, value, hint) in Tiles())
         {
             <div class="sb-tile"><span class="sb-note">@label</span><strong>@value</strong>@if (hint is not null) { <span class="sb-note">@hint</span> }</div>
