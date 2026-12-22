@@ -9,7 +9,7 @@
         <dt>Status</dt><dd><span class="sb-status" data-status="@Run.Status.ToString().ToLowerInvariant()">@StatusText</span></dd>
         <dt>Duration</dt><dd>@(Run.Status == SummaryStatus.Idle ? "—" : $"{Run.ElapsedMs / 1000:0.0} seconds")</dd>
         <dt>Tool calls</dt><dd>@(Run.Status == SummaryStatus.Idle ? "—" : $"{Run.ToolRuns} run · {Run.Approved} approved · {Run.Declined} declined{(Run.Expired > 0 ? $" · {Run.Expired} expired" : "")}")</dd>
-        <dt>Tokens</dt><dd>@(Run.InputTokens is null ? "—" : $"{Run.InputTokens + Run.OutputTokens:N0} total")</dd>
+        <dt>Tokens</dt><dd>@(Run.InputTokens is null ? "—" : $"{Run.InputTokens + Run.OutputTokens:N0} total ({Run.InputTokens:N0} in · {Run.OutputTokens ?? 0:N0} out)")</dd>
     </dl>
     <hr class="sb-rule" />
     <div class="sb-agent-row">

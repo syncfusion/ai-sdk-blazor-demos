@@ -16,6 +16,8 @@ public sealed class ProviderSession(IConfiguration configuration)
     private const string SessionName = "session";
     private volatile ModelAccess? current;
     private ModelAccess? online;
+    /// <summary>Online: the model the service says it runs, for the labels; empty until <see cref="InitializeAsync"/> has asked.</summary>
+    public string OnlineModel { get; private set; } = "";
     private static readonly HttpClient QuotaClient = new() { Timeout = TimeSpan.FromSeconds(5) };
 
     /// <summary>The hosted AI service every model call goes to online (<c>OnlineDemo:AiServiceUrl</c>), or null when running locally.</summary>
@@ -48,7 +50,7 @@ public sealed class ProviderSession(IConfiguration configuration)
             Name = SessionName, ModelId = "demo", ApiKey = token, Endpoint = new Uri(OnlineUrl + "/api/ai-sdk/v1"),
             HttpClient = new HttpClient(new VisitorIdHandler(() => VisitorId))
         };
-        return new ModelAccess(provider, new SessionInfo("AI", "openai", "", ""));
+        return new ModelAccess(provider, new SessionInfo("AI", "openai", OnlineModel, ""));
     }
 
     /// <summary>The service's limit message when the visitor is out of tokens (or the demo is at capacity), else null. A service that cannot be asked does not block the run.</summary>
@@ -71,8 +73,23 @@ public sealed class ProviderSession(IConfiguration configuration)
         }
     }
 
-    /// <summary>The connection lives in this circuit's memory, so there is nothing to load (the WebAssembly app reads it from its host).</summary>
-    public Task InitializeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    /// <summary>
+    /// The connection lives in this circuit's memory, so the only thing to load is the online model's name (EJ2 reads the same
+    /// <c>/api/ai/connection</c>). A service that cannot be asked leaves it empty.
+    /// </summary>
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsOnline || OnlineModel.Length > 0) return;
+        try
+        {
+            var state = await QuotaClient.GetFromJsonAsync<System.Text.Json.JsonElement>(OnlineUrl + "/api/ai/connection", cancellationToken);
+            if (state.TryGetProperty("model", out var model)) OnlineModel = model.GetString() ?? "";
+            online = null;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+        }
+    }
 
     /// <summary>Raised when the connection changes (connect, switch, disconnect), so a running sample can stop its run.</summary>
     public event Action? Changed;

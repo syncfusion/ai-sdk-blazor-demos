@@ -1,40 +1,121 @@
+@implements IDisposable
+@using System.Text
+@using System.Text.Json
 @using Blazor.SampleBrowser.Services.StructuredOutput
+@using Syncfusion.A2UI.Core.Processing
+@using Syncfusion.A2UI.Core.Serialization
+@using Syncfusion.A2UI.Core.State
+@using Syncfusion.Blazor.A2UI.NodeView
+@inject MessageProcessor Processor
 
-@* The validated result as a card (TypeScript A2UI components InvoiceSummary, TicketSummary, BookingSummary, InvoiceLineItems). Text only: model output is never rendered as markup. *@
-<div class="sb-card sb-so-card" aria-label="@Model.Component">
-    @switch (Model.Component)
-    {
-        case "InvoiceSummary":
-            <h3>Invoice @F("invoiceNumber")</h3>
-            <dl class="sb-facts"><dt>Vendor</dt><dd>@F("vendor")</dd><dt>Due date</dt><dd>@F("dueDate")</dd><dt>Amount</dt><dd><strong>@F("amount")</strong></dd></dl>
-            break;
-        case "TicketSummary":
-            <h3>Ticket for @F("customerName")</h3>
-            <dl class="sb-facts"><dt>Email</dt><dd>@F("email")</dd><dt>Request type</dt><dd>@F("requestType")</dd><dt>Priority</dt><dd>@F("priority")</dd><dt>Summary</dt><dd>@F("summary")</dd></dl>
-            break;
-        case "BookingSummary":
-            <h3>Booking for @F("guestName")</h3>
-            <dl class="sb-facts"><dt>Destination</dt><dd>@F("destination")</dd><dt>Check in</dt><dd>@F("checkIn")</dd><dt>Check out</dt><dd>@F("checkOut")</dd><dt>Travelers</dt><dd>@F("travelers")</dd>
-                @if (F("hotel").Length > 0) { <dt>Hotel</dt><dd>@F("hotel")</dd> }</dl>
-            break;
-        case "InvoiceLineItems":
-            <h3>Invoice @F("invoiceNumber") · @F("vendor")</h3>
-            <table class="sb-table">
-                <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead>
-                <tbody>
-                    @foreach (var r in Model.Rows ?? [])
-                    {
-                        <tr><td>@r.Description</td><td>@r.Quantity</td><td>@r.UnitPrice</td><td>@r.LineTotal</td></tr>
-                    }
-                </tbody>
-                <tfoot><tr><th colspan="3">Total</th><th>@F("total")</th></tr></tfoot>
-            </table>
-            break;
-    }
+@* The validated result, drawn by the Syncfusion generative UI (A2UI) renderer from a surface description (TypeScript structured-a2ui). *@
+<div class="sb-so-card" aria-label="@Model.Component">
+    @if (surface is not null) { <SyncfusionA2UIProvider @key="surfaceId" Surface="@surface" /> }
 </div>
 
 @code {
     [Parameter, EditorRequired] public ViewModel Model { get; set; } = default!;
 
+    private readonly List<object> components = [];
+    private SurfaceModel? surface;
+    private ViewModel? drawn;
+    private string surfaceId = "";
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(drawn, Model)) return;
+        drawn = Model;
+        Dispose();
+        components.Clear();
+        surfaceId = $"so-{Guid.NewGuid():N}";
+        Build();
+        var json = JsonSerializer.Serialize(new
+        {
+            version = "v0.9",
+            messages = new object[]
+            {
+                new { createSurface = new { surfaceId, catalogId = "syncfusion-a2ui-catalog" } },
+                new { updateComponents = new { surfaceId, components } }
+            }
+        });
+        using var doc = JsonDocument.Parse(json);
+        Processor.ProcessMessages(A2uiJson.ParseMessages(doc.RootElement));
+        surface = Processor.Model.GetSurface(surfaceId);
+    }
+
+    private void Build()
+    {
+        var body = new List<string>();
+        var title = Model.Component switch
+        {
+            "InvoiceSummary" => "Invoice",
+            "TicketSummary" => "Support ticket",
+            "BookingSummary" => "Booking",
+            _ => "Invoice line items"
+        };
+        body.Add(Text(title, "h3"));
+        switch (Model.Component)
+        {
+            case "InvoiceSummary":
+                Facts(body, ("Invoice number", "invoiceNumber"), ("Vendor", "vendor"), ("Due date", "dueDate"), ("Amount", "amount"));
+                break;
+            case "TicketSummary":
+                Facts(body, ("Customer", "customerName"), ("Email", "email"), ("Request type", "requestType"), ("Priority", "priority"), ("Summary", "summary"));
+                break;
+            case "BookingSummary":
+                Facts(body, ("Guest", "guestName"), ("Destination", "destination"), ("Check-in", "checkIn"), ("Check-out", "checkOut"), ("Travelers", "travelers"), ("Hotel", "hotel"));
+                break;
+            default:
+                Facts(body, ("Invoice number", "invoiceNumber"), ("Vendor", "vendor"));
+                body.Add(Line("Description", "Quantity", "Unit price", "Line total"));
+                foreach (var r in Model.Rows ?? []) body.Add(Line($"{r.Description}", $"{r.Quantity}", $"{r.UnitPrice}", $"{r.LineTotal}"));
+                body.Add(Text($"Total {F("total")}"));
+                break;
+        }
+        Add(new { id = "body", component = "Column", children = body });
+        Add(new { id = "root", component = "Card", child = "body" });
+    }
+
     private string F(string key) => Model.Fields.GetValueOrDefault(key, "");
+
+    private void Facts(List<string> body, params (string Label, string Key)[] facts)
+    {
+        foreach (var (label, key) in facts) body.Add(Line(label, F(key)));
+    }
+
+    private void Add(object component) => components.Add(component);
+
+    private string Text(string value, string variant = "body")
+    {
+        var id = $"c{components.Count}";
+        Add(new { id, component = "Text", text = Plain(value), variant });
+        return id;
+    }
+
+    private string Line(params string[] cells)
+    {
+        var children = cells.Select(c => Text(c)).ToList();
+        var id = $"c{components.Count}";
+        Add(new { id, component = "Row", children });
+        return id;
+    }
+
+    // The A2UI Text component renders Markdown and passes raw HTML and links through, so every punctuation mark of a model value is escaped.
+    private static string Plain(string value)
+    {
+        var text = new StringBuilder();
+        foreach (var c in value.ReplaceLineEndings(" ").Trim())
+        {
+            if (char.IsAscii(c) && (char.IsPunctuation(c) || char.IsSymbol(c))) text.Append('\\');
+            text.Append(c);
+        }
+        return text.ToString();
+    }
+
+    public void Dispose()
+    {
+        if (surface is null) return;
+        Processor.Model.DeleteSurface(surface.Id);
+        surface = null;
+    }
 }

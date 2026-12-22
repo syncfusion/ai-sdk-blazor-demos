@@ -16,6 +16,7 @@ if (builder.Environment.IsDevelopment())
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddSyncfusionBlazor();
+Syncfusion.Blazor.A2UI.Catalog.A2UIServiceCollectionExtensions.AddA2UI(builder.Services);
 // One provider session per Blazor circuit: the key lives in server memory only and is never rendered.
 builder.Services.AddScoped<ProviderSession>();
 builder.Services.AddScoped<RunLimiter>();

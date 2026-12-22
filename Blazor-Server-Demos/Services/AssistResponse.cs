@@ -46,5 +46,17 @@ public sealed class AssistResponse
         return NotifyAsync();
     }
 
+    /// <summary>The "Worked for" block of one agent: the caller adds a stage per tool call, then calls <see cref="NotifyAsync"/>.</summary>
+    public ThinkingBlock AddActivity()
+    {
+        var block = new ThinkingBlock
+        {
+            BlockType = BlockType.Thinking, ID = $"activity-{blocks.Count}", Title = "Working…", IsActive = true,
+            Collapsible = true, Collapsed = true, Stages = []
+        };
+        blocks.Add(block);
+        return block;
+    }
+
     public Task NotifyAsync() => Changed?.Invoke(this) ?? Task.CompletedTask;
 }

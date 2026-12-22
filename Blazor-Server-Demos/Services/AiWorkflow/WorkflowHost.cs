@@ -17,6 +17,8 @@ public sealed class ReviewCardState(string toolCallId, string toolName, string k
     /// <summary>open, approved, declined or expired.</summary>
     public string Status { get; private set; } = "open";
     public bool IsOpen => Status == "open";
+    /// <summary>The chat has scrolled to this card once; a repaint does not pull the reader back.</summary>
+    public bool Revealed { get; set; }
 
     public event Action? Changed;
 

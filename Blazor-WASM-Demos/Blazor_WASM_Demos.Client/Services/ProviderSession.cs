@@ -19,6 +19,7 @@ public sealed class ProviderSession(HttpClient http)
     private bool initialized;
 
     private ModelAccess? online;
+    private string onlineModel = "";
 
     /// <summary>True for the online demo (the host reports it): the provider is fixed by the host and there is nothing to connect.</summary>
     public bool IsOnline { get; private set; }
@@ -42,7 +43,7 @@ public sealed class ProviderSession(HttpClient http)
             Name = "session", ModelId = "demo", ApiKey = "online", Endpoint = new Uri(http.BaseAddress!, "api/ai-sdk/v1"),
             HttpClient = new HttpClient(new VisitorIdHandler(() => VisitorId))
         },
-        new SessionInfo("AI", "openai", "", ""));
+        new SessionInfo("AI", "openai", onlineModel, ""));
 
     /// <summary>The service's limit message when the visitor is out of tokens, else null. A host that cannot be asked does not block the run.</summary>
     public async Task<string?> OnlineLimitAsync(CancellationToken cancellationToken)
@@ -75,6 +76,7 @@ public sealed class ProviderSession(HttpClient http)
             var state = await http.GetFromJsonAsync<WireState>("api/ai/state", JsonWireFormat.Options, cancellationToken);
             if (state is null) return;
             IsOnline = state.Online;
+            onlineModel = state.OnlineModel ?? "";
             catalog = state.Catalog;
             servers = state.Servers;
             current = state.Connection is { } connection ? Access(connection) : null;

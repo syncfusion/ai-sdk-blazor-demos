@@ -43,8 +43,10 @@
     }
 
     <section aria-labelledby="fb-response-title" class="sb-fb-response" hidden="@(!ran && !busy)">
-        <h2 id="fb-response-title" class="sb-card-title">Returned response</h2>
-        @if (served is not null) { <span class="sb-chip connected">Served by @served</span> }
+        <div class="sb-fb-response-head">
+            <h2 id="fb-response-title" class="sb-card-title">Returned response</h2>
+            @if (served is not null) { <span class="sb-fb-chip">Served by @served</span> }
+        </div>
         @if (answer.Length > 0) { <div class="sb-gen-reply">@((MarkupString)MarkdownLite.ToHtml(answer))</div> }
         @if (error is not null) { <p class="sb-error" role="alert">@error</p> }
     </section>
@@ -70,9 +72,9 @@
                 @foreach (var r in rows)
                 {
                     <li class="sb-attempt @r.Tone">
-                        <div><strong>@r.Index. @r.Name</strong> — @r.Status</div>
-                        @if (r.Reason is not null) { <div class="sb-note">Reason: @r.Reason</div> }
-                        @if (r.Detail.Length > 0) { <div class="sb-metrics">@r.Detail</div> }
+                        <div class="sb-attempt-head"><strong>@r.Index. @r.Name</strong><span class="sb-attempt-status">@r.Status</span></div>
+                        @if (r.Reason is not null) { <div class="sb-attempt-reason">Reason: @r.Reason</div> }
+                        @if (r.Detail.Length > 0) { <div class="sb-attempt-detail">@r.Detail</div> }
                     </li>
                 }
             </ol>

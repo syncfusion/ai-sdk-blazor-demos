@@ -25,6 +25,7 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 builder.Services.AddSyncfusionBlazor();
+Syncfusion.Blazor.A2UI.Catalog.A2UIServiceCollectionExtensions.AddA2UI(builder.Services);
 // The SDK runs in the browser. The provider connection, and every model call, goes through the host that holds the key.
 builder.Services.AddScoped<ProviderSession>();
 builder.Services.AddScoped<ISourceFileStore, HostSourceFileStore>();
