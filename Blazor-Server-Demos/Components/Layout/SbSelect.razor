@@ -1,5 +1,7 @@
 @using Syncfusion.Blazor.DropDowns
 
+@* A wrapping <label> would pass the click on to the control a second time, which closes the list as it opens. *@
+<span style="display:contents" @onclick:preventDefault="true">
 <SfDropDownList TValue="string" TItem="SbOption" DataSource="Items" Value="Value" ValueChanged="OnValue" Enabled="!Disabled"
                 CssClass="@("sb-dd e-outline " + Class)" PopupHeight="320px" PopupWidth="100%" Placeholder="@Placeholder"
                 ShowClearButton="false" AllowFiltering="false"
@@ -9,6 +11,7 @@
         <ItemTemplate Context="o"><span class="sb-dd-row"><span class="sb-dd-text">@o.Text</span>@if (o.Value == Value) { <span class="sb-dd-check" aria-hidden="true">✓</span> }</span></ItemTemplate>
     </DropDownListTemplates>
 </SfDropDownList>
+</span>
 
 @code {
     public sealed record SbOption(string Value, string Text);

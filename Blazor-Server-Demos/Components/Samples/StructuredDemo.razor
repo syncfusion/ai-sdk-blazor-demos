@@ -21,15 +21,13 @@
     {
         <div class="sb-so-results" aria-busy="@Running">
             <section class="sb-card" aria-label="Result">
-                <p class="sb-today"><span>Today</span></p>
-                <div class="sb-bubble-user">@RequestText</div>
                 @if (Running)
                 {
                     <p class="sb-checking">Generating… <span class="sb-typing" aria-hidden="true"><i></i></span></p>
                 }
                 @if (StructuredState.StatusChip(state) is { } chip && !Running)
                 {
-                    <span class="sb-chip sb-so-chip @chip.Tone" role="status">@chip.Text</span>
+                    <span class="sb-sr" role="status">@chip.Text</span>
                 }
                 @if (state.Phase == Phase.Complete && model is not null)
                 {
@@ -75,12 +73,11 @@
     private RunState state = RunState.Initial();
     private IReadOnlyList<FieldRow> rows = [];
     private ViewModel? model;
+    private System.Text.Json.Nodes.JsonNode? shown;
     private static readonly IReadOnlyList<RequestCard.Item> Items = StructuredCatalog.Suggestions.Select(s => new RequestCard.Item(s.ExampleId, s.Title, s.ExampleId)).ToList();
     private string chosen = "invoice";
     private bool copied;
     private CancellationTokenSource? cts;
-
-    private string RequestText => StructuredCatalog.FindExample(chosen)?.Prompt ?? "";
 
     private bool Running => state.Phase == Phase.Running;
 
@@ -102,7 +99,11 @@
         state = next;
         var def = StructuredCatalog.Find(StructuredCatalog.FindExample(chosen)?.SchemaId ?? "");
         rows = StructuredState.FieldRows(def, state);
-        model = state.Phase == Phase.Complete && state.Value is not null ? StructuredView.ToViewModel(def.Id, state.Value) : null;
+        // Rebuilt only for a new value, so the card's surface is not torn down when only the duration arrives.
+        var value = state.Phase == Phase.Complete ? state.Value : null;
+        if (ReferenceEquals(value, shown)) return;
+        shown = value;
+        model = value is null ? null : StructuredView.ToViewModel(def.Id, value);
     }
 
     private void Clear()

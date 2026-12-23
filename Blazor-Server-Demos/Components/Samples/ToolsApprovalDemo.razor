@@ -11,49 +11,67 @@
         {
             <div class="sb-gen-thread">
                 <div class="sb-bubble-user">@BubbleText</div>
-                @if (running && cards.Count == 0 && answer.Length == 0)
+                @if (running)
                 {
                     <p class="sb-checking"><span class="sb-typing" aria-hidden="true"><i></i></span> @status</p>
                 }
-                @foreach (var card in cards)
+                @* One list in the order things happened, so a second call or approval lands below the first result. *@
+                @foreach (var item in blocks)
                 {
-                    <section class="sb-approval" aria-label="Approval for @card.ToolName">
-                        <div class="sb-approval-head">
-                            <Icon Paths="@Icon.Shield" Size="28" />
-                            <div>
-                                <h3>Tool: @card.ToolName</h3>
-                                <p>Permission policy: @card.Policy@(card.Scope is null ? "" : $" ({card.Scope})")</p>
+                    if (item is Card card)
+                    {
+                        <section class="sb-approval" aria-label="Approval for @card.ToolName">
+                            <div class="sb-approval-head">
+                                <Icon Paths="@Icon.Shield" Size="28" />
+                                <div>
+                                    <h3>Tool: @card.ToolName</h3>
+                                    <p>Permission policy: @card.Policy@(card.Scope is null ? "" : $" ({card.Scope})")</p>
+                                </div>
+                                <span class="sb-badge risk">High risk</span>
                             </div>
-                            <span class="sb-badge risk">High risk</span>
-                        </div>
-                        <h4>Why</h4>
-                        <p>SDK paused execution before invoking the tool handler.</p>
-                        <h4>Preview</h4>
-                        <pre>@card.Input</pre>
-                        @if (card.State == "pending")
+                            <h4>Why</h4>
+                            <p>SDK paused execution before invoking the tool handler.</p>
+                            <h4>Preview</h4>
+                            <pre>@card.Input</pre>
+                            @if (card.State == "pending")
+                            {
+                                <p class="sb-metrics" role="timer">Expires in @Remaining(card)</p>
+                                <div class="sb-actions">
+                                    <button class="sb-btn" @onclick="() => Approve(card)">Approve</button>
+                                    <button class="sb-btn secondary" @onclick="() => Decline(card)">Decline</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="sb-approval-settled @card.State">@(card.State == "approved" ? "✓ " : "")@Label(card.State)</p>
+                            }
+                        </section>
+                    }
+                    else if (item is ToolsUpdate o)
+                    {
+                        @if (o.Kind == "ran")
                         {
-                            <p class="sb-metrics" role="timer">Expires in @Remaining(card)</p>
-                            <div class="sb-actions">
-                                <button class="sb-btn" @onclick="() => Approve(card)">Approve</button>
-                                <button class="sb-btn secondary" @onclick="() => Decline(card)">Decline</button>
-                            </div>
+                            <details class="sb-toolcard" open>
+                                <summary><strong>Tool executed successfully: @o.ToolName</strong><span class="sb-toolcard-state">✓ Completed</span></summary>
+                                <h4>Result</h4>
+                                <pre>@Pretty(o.Text ?? "")</pre>
+                            </details>
                         }
                         else
                         {
-                            <p class="sb-approval-settled @card.State">@(card.State == "approved" ? "✓ " : "")@Label(card.State)</p>
+                            <p class="sb-error" role="status">@o.ToolName: @o.Text</p>
                         }
-                    </section>
+                    }
+                    else if (item is Reply reply)
+                    {
+                        <div class="sb-gen-reply">@((MarkupString)MarkdownLite.ToHtml(reply.Text))</div>
+                    }
                 }
-                @foreach (var o in outcomes.Where(o => o.Kind is not "ran"))
-                {
-                    <p class="sb-error" role="status">@o.Text</p>
-                }
-                @if (answer.Length > 0) { <div class="sb-gen-reply">@((MarkupString)MarkdownLite.ToHtml(answer))</div> }
                 @if (error is not null) { <p class="sb-error" role="alert">@error</p> }
             </div>
         }
     </div>
-    <div class="sb-live" aria-live="polite">@status</div>
+    <div class="sb-sr" aria-live="polite">@status</div>
 </div>
 
 @code {
@@ -63,6 +81,8 @@
         public string? Scope;
         public DateTimeOffset ExpiresAt;
     }
+
+    private sealed class Reply { public string Text = ""; }
 
     private static readonly IReadOnlyList<RequestCard.Item> Items =
     [
@@ -74,11 +94,11 @@
     private string? chosen;
     private string BubbleText => Items.FirstOrDefault(i => i.Id == chosen)?.Label.Split(" (")[0] ?? prompt;
     private Task Start(RequestCard.Item item) { chosen = item.Id; prompt = item.Prompt; return RunAsync(); }
-    private void Clear() { chosen = null; prompt = ""; cards.Clear(); outcomes.Clear(); answer = ""; error = null; status = ""; }
+    private void Clear() { chosen = null; prompt = ""; cards.Clear(); blocks.Clear(); error = null; status = ""; }
 
     private readonly List<Card> cards = [];
-    private readonly List<ToolsUpdate> outcomes = [];
-    private string prompt = "", answer = "", status = "";
+    private readonly List<object> blocks = [];
+    private string prompt = "", status = "";
     private string? error;
     private bool running;
     private CancellationTokenSource? cts;
@@ -123,7 +143,7 @@
 
     private async Task RunAsync()
     {
-        cards.Clear(); outcomes.Clear(); answer = ""; error = null;
+        cards.Clear(); blocks.Clear(); error = null;
         running = true; status = "Checking permissions…";
         cts = new CancellationTokenSource();
         _ = Tick();
@@ -134,13 +154,18 @@
                 switch (u.Type)
                 {
                     case "status": status = u.Text ?? ""; break;
-                    case "text": answer += u.Text; break;
+                    case "text":
+                        if (blocks.LastOrDefault() is not Reply reply) blocks.Add(reply = new Reply());
+                        reply.Text += u.Text;
+                        break;
                     case "approval":
-                        cards.Add(new Card { RunId = u.RunId!, ToolCallId = u.ToolCallId!, ToolName = u.ToolName!, Input = Pretty(ToolsMasking.Mask(u.InputJson ?? "")),
-                            Policy = u.PolicyLabel ?? "", Scope = u.Scope, ExpiresAt = u.ExpiresAt ?? DateTimeOffset.UtcNow });
+                        var card = new Card { RunId = u.RunId!, ToolCallId = u.ToolCallId!, ToolName = u.ToolName!, Input = Pretty(ToolsMasking.Mask(u.InputJson ?? "")),
+                            Policy = u.PolicyLabel ?? "", Scope = u.Scope, ExpiresAt = u.ExpiresAt ?? DateTimeOffset.UtcNow };
+                        cards.Add(card);
+                        blocks.Add(card);
                         break;
                     case "outcome":
-                        outcomes.Add(u);
+                        blocks.Add(u);
                         if (cards.LastOrDefault(c => c.ToolName == u.ToolName && c.State == "pending") is { } open && u.Kind is "expired") open.State = "expired";
                         break;
                     case "done":

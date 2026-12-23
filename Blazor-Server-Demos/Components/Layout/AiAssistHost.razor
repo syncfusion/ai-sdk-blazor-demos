@@ -108,13 +108,14 @@
             await OnBusyChanged.InvokeAsync(false);
         }
         if (response.IsEmpty) await response.AddNoticeAsync("No answer was returned.");
+        response.Finished = true;
         await FlushAsync(response, force: true);
     }
 
     /// <summary>Text deltas arrive faster than the browser needs them; cards and the final update always go through.</summary>
     private async Task FlushAsync(AssistResponse response, bool force)
     {
-        if (view is null) return;
+        if (view is null || response.Blocks.Count == 0) return;
         var now = DateTime.UtcNow;
         if (!force && response.Blocks[^1] is TextBlock && (now - lastFlush).TotalMilliseconds < 40) return;
         lastFlush = now;

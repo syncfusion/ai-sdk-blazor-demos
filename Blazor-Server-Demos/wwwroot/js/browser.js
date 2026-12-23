@@ -5,7 +5,7 @@ window.sbTheme = {
     const dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const link = document.getElementById('sb-sf-theme');
-    if (link) link.setAttribute('href', `_content/Syncfusion.Blazor.Themes/material3${dark ? '-dark' : ''}.css`);
+    if (link) link.setAttribute('href', `_content/Syncfusion.Blazor.Themes/material3${dark ? '-dark' : ''}.css?v=3`);
     document.documentElement.classList.toggle('e-dark-mode', dark);
   },
   get() { try { return localStorage.getItem('sb-theme') || 'system'; } catch { return 'system'; } },
@@ -30,6 +30,12 @@ window.sbCopy = {
 
 // The "Review" link of the awaiting-approval notice: scroll to the open approval card and focus it.
 window.sbFocus = {
+  // A newly opened card: bring its buttons into view, again after the chat's own follow-scroll. Focus stays where it is.
+  reveal() {
+    const show = () => document.querySelector('.sb-review[data-status="open"] .sb-actions')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setTimeout(show, 150);
+    setTimeout(show, 700);
+  },
   review() {
     const card = document.querySelector('.sb-review[data-status="pending"], .sb-review:not([data-status="approved"]):not([data-status="declined"]):not([data-status="expired"])');
     if (!card) return;

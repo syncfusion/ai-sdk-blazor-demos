@@ -20,12 +20,35 @@ else if (Run.Eval is not { } report)
 else
 {
     <p class="@(report.Passed ? "sb-metrics" : "sb-error")" role="status"><strong>@(report.Passed ? "Passed" : "Failed")</strong> · score @report.Overall.ToString("0.00", CultureInfo.InvariantCulture) (threshold @report.Threshold.ToString("0.00", CultureInfo.InvariantCulture))</p>
+    @if (Run.Reruns > 0)
+    {
+        <p class="sb-eval-new" role="status"><span class="sb-badge ok">New</span> Re-run #@Run.Reruns</p>
+    }
     <p>@report.Summary</p>
     <div class="sb-tiles">
         @foreach (var t in DiagnosticsEval.MetricTiles(report, Run.TotalTokens, Run.CostUsd, DiagnosticsEval.BuildTests(Run.Case)))
         {
             <div class="sb-tile @t.Tone"><span class="sb-note">@t.Label</span><strong>@t.Value</strong></div>
         }
+    </div>
+    <div class="sb-eval-table" role="region" aria-label="Evaluation tests" tabindex="0">
+        <table>
+            <caption class="sb-sr">Evaluation tests: expected and actual value, result and score</caption>
+            <thead><tr><th scope="col">Test</th><th scope="col">Source</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Status</th><th scope="col">Score</th></tr></thead>
+            <tbody>
+                @foreach (var r in report.Results)
+                {
+                    <tr class="@(r.Passed ? "" : "is-failed")">
+                        <th scope="row">@r.Label@(r.Critical ? " (critical)" : "")</th>
+                        <td>@(r.Source == "sdk" ? $"SDK: {r.ScorerId}" : "Sample check")</td>
+                        <td>@r.Expected</td>
+                        <td>@r.Actual@if (r.Reason is not null) { <div class="sb-note">@r.Reason</div> }</td>
+                        <td class="@(r.Passed ? "is-pass" : "is-fail")">@(r.Passed ? "✓ Pass" : "✕ Fail")</td>
+                        <td>@r.Score.ToString("0.00", CultureInfo.InvariantCulture)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     </div>
     <button class="sb-btn secondary" @onclick="() => Rerun.InvokeAsync()">Re-run evaluation</button>
 }

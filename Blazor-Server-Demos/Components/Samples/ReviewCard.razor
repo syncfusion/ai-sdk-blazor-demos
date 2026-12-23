@@ -153,6 +153,16 @@
     private static string FormatRemaining(TimeSpan span) =>
         span <= TimeSpan.Zero ? "0:00" : $"{(int)span.TotalMinutes}:{span.Seconds:00}";
 
+    [Inject] private IJSRuntime Js { get; set; } = default!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!State.IsOpen || State.Revealed) return;
+        State.Revealed = true;
+        try { await Js.InvokeVoidAsync("sbFocus.reveal"); }
+        catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException) { }
+    }
+
     protected override void OnInitialized()
     {
         State.Changed += OnChanged;

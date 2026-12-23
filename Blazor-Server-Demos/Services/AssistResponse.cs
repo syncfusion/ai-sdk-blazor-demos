@@ -12,14 +12,17 @@ public sealed class AssistResponse
     private readonly List<IResponseBlock> blocks = [];
     private TextBlock? streaming;
 
-    public IReadOnlyList<IResponseBlock> Blocks => blocks;
+    // "Worked for" blocks join when the turn ends: in a live turn over a slow link the AssistView drops the cards that follow one.
+    public IReadOnlyList<IResponseBlock> Blocks => Finished ? blocks : blocks.Where(x => x is not ThinkingBlock).ToList();
+
+    public bool Finished { get; set; }
 
     /// <summary>Raised after each change; the host awaits it so updates reach the AssistView one at a time.</summary>
     public Func<AssistResponse, Task>? Changed { get; set; }
 
     public string Text => string.Concat(blocks.OfType<TextBlock>().Select(b => b.Content));
 
-    public bool IsEmpty => blocks.Count == 0;
+    public bool IsEmpty => Blocks.Count == 0;
 
     public Task AppendTextAsync(string text)
     {
@@ -44,6 +47,18 @@ public sealed class AssistResponse
     {
         blocks.Add(new ToolBlock { BlockType = BlockType.Tool, ToolName = toolName, Props = props });
         return NotifyAsync();
+    }
+
+    /// <summary>The "Worked for" block of one agent: the caller adds a stage per tool call, then calls <see cref="NotifyAsync"/>.</summary>
+    public ThinkingBlock AddActivity()
+    {
+        var block = new ThinkingBlock
+        {
+            BlockType = BlockType.Thinking, ID = $"activity-{blocks.Count}", Title = "Working…", IsActive = true,
+            Collapsible = true, Collapsed = true, Stages = []
+        };
+        blocks.Add(block);
+        return block;
     }
 
     public Task NotifyAsync() => Changed?.Invoke(this) ?? Task.CompletedTask;

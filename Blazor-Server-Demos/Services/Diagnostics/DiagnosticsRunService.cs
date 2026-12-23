@@ -25,6 +25,8 @@ public sealed class ObsRun
     public decimal? CostUsd { get; set; }
     public string? Error { get; set; }
     public EvalReport? Eval { get; set; }
+    /// <summary>How many times "Re-run evaluation" scored this run again; 0 for the first result.</summary>
+    public int Reruns { get; set; }
     public int? TotalTokens => InputTokens is null && OutputTokens is null ? null : (InputTokens ?? 0) + (OutputTokens ?? 0);
 }
 
@@ -165,6 +167,13 @@ public sealed class DiagnosticsRunService(ProviderSession session, RunLimiter li
     public async Task EvaluateAsync(ObsRun run, CancellationToken cancellationToken = default)
     {
         if (run.Record is null || run.Status != ObsStatus.Completed) return;
+        // The same answer scores the same, so a re-run clears the old report and is numbered to show that it ran.
+        if (run.Eval is not null)
+        {
+            run.Eval = null;
+            run.Reruns++;
+            Notify();
+        }
         await Task.Delay(EvalPause, cancellationToken);
         run.Eval = DiagnosticsEval.RunSuite(run.Case, new(run.Record, run.Answer, run.DurationMs ?? 0));
         Notify();

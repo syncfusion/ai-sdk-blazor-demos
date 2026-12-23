@@ -19,13 +19,14 @@ public static class ModelEndpoints
         var ai = app.MapGroup("/api/ai");
 
         // Asking what the host offers creates nothing: a session exists only once a browser connects.
-        ai.MapGet("/state", (HttpContext http, SessionRegistry registry, IConfiguration configuration) =>
+        ai.MapGet("/state", async (HttpContext http, SessionRegistry registry, IConfiguration configuration) =>
         {
             var session = registry.Resolve(http, create: false)?.Session ?? new ProviderSession(configuration);
+            await session.InitializeAsync(http.RequestAborted);
             return Json(new WireState(
                 session.Catalog().Select(c => new WireCatalogEntry(c.Id, c.Label, c.Configured)).ToList(),
                 session.ServerProviders().Select(p => new WireServerProvider(p.Id, p.Label, p.Model, p.Kind)).ToList(),
-                session.Current is { } access ? Connection(access) : null, session.IsOnline));
+                session.Current is { } access ? Connection(access) : null, session.IsOnline, session.OnlineModel));
         });
 
         // The body holds a key: it is never logged or echoed.

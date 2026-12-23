@@ -128,9 +128,13 @@ input, select, textarea { font:inherit; padding:6px 8px; border:1px solid var(--
 .sb-assist { height:clamp(420px, calc(100vh - 420px), 70vh); min-height:420px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
 .sb-assist .e-aiassistview, .sb-assist .e-assist-shell, .sb-assist .e-assist-main { background:var(--bg); color:var(--fg); }
 .sb-assist .e-assist-composer { background:var(--bg); border:1px solid var(--outline); }
-/* Suggestions are full-width rows, as in the React browser. */
-.sb-assist .e-assist-suggestions { flex-direction:column; flex-wrap:nowrap; align-items:stretch; }
-.sb-assist .e-assist-suggestion { background:transparent; width:100%; text-align:left; white-space:normal; }
+/* Suggestions are chips as wide as their text. */
+.sb-assist .e-assist-suggestions { flex-direction:row; flex-wrap:wrap; justify-content:center; align-items:flex-start; }
+.sb-assist .e-assist-suggestion { background:transparent; width:auto; height:auto; text-align:left; white-space:normal; }
+/* A small view scrolls instead of cutting off the banner or the suggestions. */
+.sb-assist .e-aiassistview .e-assist-thread:has(.e-assist-welcome) { overflow-y:auto; justify-content:safe center; }
+/* The suggestions are for an empty conversation; after that they would only crowd out the answer. */
+.sb-assist .e-assist-thread:not(:has(.e-assist-welcome)) .e-assist-suggestions { display:none; }
 .sb-assist-banner { text-align:center; padding:24px 12px; }
 .sb-assist-banner .e-assistview-icon:before { font-size:35px; }
 .sb-facts { display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; margin:8px 0; }
@@ -736,3 +740,69 @@ input:not(.e-input):not([type=checkbox]):not([type=radio]):focus, select:focus, 
 .sb-settings-body > .opt-form { flex:1 1 auto; max-width:none; }
 .sb-settings-body .opt-fields { flex:1 1 auto; min-height:0; overflow:auto; padding:16px 20px; }
 .sb-settings-body .opt-footer { flex:none; padding:12px 20px; border-top:1px solid var(--line); background:var(--bg); }
+
+/* Tool calling: the result card of a call that ran (EJ2 ToolCall primitive). */
+.sb-toolcard { border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+.sb-toolcard summary { display:flex; align-items:center; gap:8px; padding:10px 16px; cursor:pointer; }
+.sb-toolcard-state { margin-left:auto; color:var(--ok); font-size:13px; }
+.sb-toolcard h4 { margin:8px 16px 4px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+.sb-toolcard pre { margin:0 16px 14px; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow:auto; max-height:320px; font-size:13px; }
+
+/* Observability: the test table under the tiles (EJ2 obs-table). */
+.sb-eval-table { overflow-x:auto; margin:10px 0; }
+.sb-eval-table table { width:100%; border-collapse:collapse; font-size:13px; }
+.sb-eval-table th, .sb-eval-table td { padding:8px 10px; text-align:left; vertical-align:top; border-top:1px solid var(--line); }
+.sb-eval-table thead th { color:var(--muted); font-size:12px; border-top:0; }
+.sb-eval-table tr.is-failed { background:color-mix(in srgb, var(--err) 10%, transparent); }
+.sb-eval-table .is-pass { color:var(--ok); font-weight:600; white-space:nowrap; }
+.sb-eval-table .is-fail { color:var(--err); font-weight:600; white-space:nowrap; }
+.sb-eval-new { display:flex; align-items:center; gap:8px; margin:6px 0; }
+
+/* Generation: status and usage share one line above the conversation; the reply keeps one rhythm. */
+.sb-gen-status { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 10px; }
+.sb-gen-status .sb-gen-stats { margin:0; }
+.sb-gen-status .sb-badge { align-self:center; }
+.sb-gen-reply h3, .sb-gen-reply h4, .sb-gen-reply h5 { font-size:15px; }
+.sb-gen-reply > :first-child { margin-top:0; }
+.sb-gen-reply > :last-child { margin-bottom:0; }
+
+/* Providers and fallback: the EJ2 fb- layout, chip and tinted attempt cards. */
+@media (min-width:1025px) { .sb-two { grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:24px; } }
+.sb-fb-models label { font-size:14px; font-weight:600; gap:8px; }
+.sb-fb-models .sb-dd { font-size:14px; font-weight:400; }
+.sb-fb-response-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+.sb-fb-response-head h2.sb-card-title { margin:0; font:600 14px/1.4 var(--font-body); }
+.sb-fb-chip { padding:2px 8px; border-radius:4px; background:var(--ok-soft); color:var(--ok); font-size:12px; font-weight:500; }
+.sb-fb-response .sb-gen-reply { font-size:14px; line-height:1.6; }
+.sb-attempt { display:grid; gap:4px; border-left-width:1px; border-radius:8px; padding:8px 12px; font-size:12px; }
+.sb-attempt.ok { background:var(--ok-soft); border-color:var(--ok); color:var(--ok); }
+.sb-attempt.failed { background:color-mix(in srgb, var(--err) 12%, var(--bg)); border-color:var(--err); color:var(--err); }
+.sb-attempt.skipped { background:var(--panel); color:var(--muted); }
+.sb-attempt-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; }
+.sb-attempt-head strong { color:var(--fg); overflow-wrap:anywhere; }
+.sb-attempt-status, .sb-attempt-detail { font-family:'Spline Sans Mono', ui-monospace, monospace; }
+.sb-attempt-reason { font-weight:600; overflow-wrap:anywhere; }
+
+/* All functionalities: one frame and one width for every card in the chat, and the EJ2 execution summary spacing. */
+.sb-assist .e-assist-tool:has(.sb-card) { border:0; background:transparent; box-shadow:none; padding:0; }
+.sb-assist .sb-card.sb-review, .sb-assist .sb-card.sb-result { width:100%; max-width:560px; height:auto; margin:0 0 8px; padding:16px; gap:8px; }
+.sb-assist .sb-card:hover, .sb-wf-aside .sb-card:hover { border-color:var(--line); box-shadow:none; }
+.sb-assist .sb-review[data-status="approved"] { border-color:var(--ok); }
+.sb-assist .sb-review[data-status="declined"], .sb-assist .sb-review[data-status="expired"] { border-color:var(--err); }
+.sb-assist .sb-card .sb-facts { margin:0; gap:4px 16px; font-size:14px; }
+.sb-wf-aside .sb-card { height:auto; padding:16px; }
+.sb-summary { gap:14px; }
+.sb-summary h2 { margin:0; font-size:16px; }
+.sb-summary .sb-facts { margin:0; gap:8px 16px; font-size:14px; }
+.sb-summary .sb-rule, .sb-summary .sb-agent-activity, .sb-summary .sb-steps-count, .sb-summary .sb-steps-icons { margin:0; }
+.sb-summary .sb-status { font-size:12px; font-weight:600; border-radius:6px; }
+
+/* Structured output: the A2UI basic card writes its light colours inline; follow the theme instead. */
+.sb-so-card .a2ui-card { margin:0 !important; background:var(--bg) !important; color:var(--fg) !important; border-color:var(--line) !important; box-shadow:none !important; border-radius:12px !important; }
+.sb-so-card .a2ui-text p, .sb-so-card .a2ui-text h3 { margin:0; }
+.sb-so-card .a2ui-text h3 { font-size:15px; }
+/* The model pickers are as tall and square-cornered as the EJ2 ModelSelector. */
+.sb-fb-models .sb-dd.e-input-group { height:43px; border-radius:4px; }
+.sb-fb-models .sb-dd.e-input-group input.e-input { padding-left:12px; min-height:0; height:100%; font-size:14px; }
+/* Equal columns, so the label/value and line-item rows line up (the renderer puts flex on this inner div's children). */
+.sb-so-card [data-component-type="Row"] > div > .a2ui-node-renderer { flex:1 1 0; min-width:0; }
