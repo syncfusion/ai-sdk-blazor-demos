@@ -1,0 +1,46 @@
+@implements IDisposable
+@using System.Text.Json
+@using System.Text.Json.Nodes
+@using Syncfusion.A2UI.Core.Processing
+@using Syncfusion.A2UI.Core.Serialization
+@using Syncfusion.A2UI.Core.State
+@using Syncfusion.Blazor.A2UI.NodeView
+@inject MessageProcessor Processor
+
+@* One catalog component (chart, QR code) drawn by the Syncfusion generative UI (A2UI) renderer. *@
+@if (surface is not null) { <SyncfusionA2UIProvider @key="surface.Id" Surface="@surface" /> }
+
+@code {
+    /// <summary>The surface's root component, as A2UI JSON with id "root".</summary>
+    [Parameter, EditorRequired] public string Root { get; set; } = "";
+
+    private SurfaceModel? surface;
+    private string? drawn;
+
+    protected override void OnParametersSet()
+    {
+        if (drawn == Root) return;
+        drawn = Root;
+        Dispose();
+        var surfaceId = $"bk-{Guid.NewGuid():N}";
+        var json = JsonSerializer.Serialize(new
+        {
+            version = "v0.9",
+            messages = new object[]
+            {
+                new { createSurface = new { surfaceId, catalogId = "syncfusion-a2ui-catalog" } },
+                new { updateComponents = new { surfaceId, components = new[] { JsonNode.Parse(Root) } } }
+            }
+        });
+        using var doc = JsonDocument.Parse(json);
+        Processor.ProcessMessages(A2uiJson.ParseMessages(doc.RootElement));
+        surface = Processor.Model.GetSurface(surfaceId);
+    }
+
+    public void Dispose()
+    {
+        if (surface is null) return;
+        Processor.Model.DeleteSurface(surface.Id);
+        surface = null;
+    }
+}

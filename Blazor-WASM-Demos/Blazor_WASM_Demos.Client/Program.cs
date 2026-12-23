@@ -25,7 +25,9 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 builder.Services.AddSyncfusionBlazor();
-Syncfusion.Blazor.A2UI.Catalog.A2UIServiceCollectionExtensions.AddA2UI(builder.Services);
+Syncfusion.Blazor.A2UI.SyncfusionComponents.SyncfusionA2UIServiceCollectionExtensions.AddA2UIWithSyncfusionComponents(builder.Services);
+// The renderer's views for those components (charts, QR code) are a separate, global registry.
+Syncfusion.Blazor.A2UI.SyncfusionComponents.SyncfusionComponentRegistrationExtensions.EnsureGlobalSyncfusionComponents();
 // The SDK runs in the browser. The provider connection, and every model call, goes through the host that holds the key.
 builder.Services.AddScoped<ProviderSession>();
 builder.Services.AddScoped<ISourceFileStore, HostSourceFileStore>();
