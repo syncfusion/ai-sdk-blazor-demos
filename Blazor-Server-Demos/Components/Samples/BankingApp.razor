@@ -104,11 +104,11 @@
                                     {
                                         <li class="bk-row">
                                             <div class="bk-row-main"><span class="bk-row-sub">@label</span><span class="bk-row-name">@value</span></div>
-                                            <button type="button" class="bk-copy" aria-label="Copy @label" title="Copy @label" @onclick="() => CopyAsync(label, value)"><Icon Paths="@(copied == label ? Icon.Check : Icon.Copy)" Size="18" /></button>
+                                            <button type="button" class="bk-copy" aria-label="Copy @label" title="Copy @label" data-copied="@(copied == label)" @onclick="() => CopyAsync(label, value)"><Icon Paths="@(copied == label ? Icon.Check : Icon.Copy)" Size="18" /></button>
                                         </li>
                                     }
                                 </ul>
-                                <button type="button" class="bk-outline" @onclick="CopyAllAsync"><Icon Paths="@(copied == "all" ? Icon.Check : Icon.Copy)" Size="18" /><span>@(copied == "all" ? "Copied" : "Copy Account Details")</span></button>
+                                <button type="button" class="bk-outline" data-copied="@(copied == "all")" @onclick="CopyAllAsync"><Icon Paths="@(copied == "all" ? Icon.Check : Icon.Copy)" Size="18" /><span>@(copied == "all" ? "Copied" : "Copy Account Details")</span></button>
                             </div>
                             <div class="bk-account-qr">
                                 <div class="bk-qr" role="img" aria-label="QR code with your account details">
@@ -318,6 +318,7 @@
 
     private async Task ResetCopiedAsync()
     {
+        StateHasChanged(); // Blazor redraws only at the first and last await, so show the confirmation now.
         await Task.Delay(1500);
         copied = null;
         await InvokeAsync(StateHasChanged);

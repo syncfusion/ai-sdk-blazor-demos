@@ -10,12 +10,20 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400;500;600&family=Schibsted+Grotesk:wght@500;600;700&family=Spline+Sans+Mono:wght@400;500&display=swap" />
     <link id="sb-sf-theme" rel="stylesheet" href="_content/Syncfusion.Blazor.Themes/material3.css?v=3" />
-    <link rel="stylesheet" href="css/browser.css?v=4" />
+    <link rel="stylesheet" href="css/browser.css?v=5" />
     <script src="js/browser.js?v=4"></script>
     <HeadOutlet />
 </head>
 <body>
-    <div id="app">Loading...</div>
+    <div id="app">
+        <div class="boot" role="status" aria-label="Loading samples">
+          <div class="boot__header"></div><div class="boot__progress"></div>
+          <div class="boot__body">
+            <div class="boot__card"><span class="boot__line" style="width: 40%"></span><span class="boot__line" style="width: 75%"></span><span class="boot__line" style="width: 85%"></span><span class="boot__line" style="width: 70%"></span><span class="boot__line" style="width: 60%"></span></div>
+            <div class="boot__card"><span class="boot__line" style="width: 35%"></span><span class="boot__line" style="width: 60%"></span><span class="boot__line" style="width: 90%"></span><span class="boot__line" style="width: 80%"></span></div>
+          </div>
+        </div>
+    </div>
     <script src="_content/Syncfusion.Blazor.Core/scripts/syncfusion-blazor.min.js?v=3"></script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
