@@ -11,6 +11,8 @@ public static partial class OnlineDemo
 {
     public const string VisitorHeader = "X-Visitor-Id";
     public const string PlatformHeader = "X-Platform";
+    /// <summary>The sample a call belongs to, for the usage dashboard. The hosted page adds it to its own requests; there is none when run locally.</summary>
+    public const string SampleHeader = "X-Sample";
 
     /// <summary>The hosted path base without slashes (aspnetcore, aspnetmvc, blazor-server, blazor-wasm); the service uses it to label this app's usage. Empty when run locally.</summary>
     public static string Platform { get; } = (Environment.GetEnvironmentVariable("PathBase") ?? "").Trim('/').Replace('/', '-');
@@ -19,13 +21,15 @@ public static partial class OnlineDemo
     public static partial Regex VisitorIdPattern();
 }
 
-/// <summary>Adds the circuit's visitor id to the call the provider makes to the service.</summary>
-public sealed class VisitorIdHandler(Func<string?> visitorId) : DelegatingHandler(new HttpClientHandler())
+/// <summary>Adds the circuit's visitor id and sample to the call the provider makes to the service.</summary>
+public sealed class VisitorIdHandler(Func<string?> visitorId, Func<string?>? sample = null) : DelegatingHandler(new HttpClientHandler())
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (visitorId() is { Length: > 0 } id)
             request.Headers.TryAddWithoutValidation(OnlineDemo.VisitorHeader, id);
+        if (sample?.Invoke() is { Length: > 0 } name)
+            request.Headers.TryAddWithoutValidation(OnlineDemo.SampleHeader, name);
         if (OnlineDemo.Platform.Length > 0)
             request.Headers.TryAddWithoutValidation(OnlineDemo.PlatformHeader, OnlineDemo.Platform);
         return base.SendAsync(request, cancellationToken);

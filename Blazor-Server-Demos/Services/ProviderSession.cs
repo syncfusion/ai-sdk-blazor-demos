@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Components;
 using Syncfusion.AI.Contract;
 using Syncfusion.AI.Core;
 using Syncfusion.AI.Providers;
@@ -9,7 +10,7 @@ namespace Blazor.SampleBrowser.Services;
 /// The provider connection of one Blazor circuit (scoped service). Kept in memory only: no key is written to disk,
 /// logged or returned. It is the C# counterpart of the TypeScript sample's `/api/ai` proxy session.
 /// </summary>
-public sealed class ProviderSession(IConfiguration configuration)
+public sealed class ProviderSession(IConfiguration configuration, NavigationManager? navigation = null)
 {
     private static readonly string[] LocalHosts = ["localhost", "127.0.0.1", "[::1]"];
     private const string AzureApiVersion = "2024-10-21";
@@ -48,7 +49,7 @@ public sealed class ProviderSession(IConfiguration configuration)
         var provider = new OpenAIProvider
         {
             Name = SessionName, ModelId = "demo", ApiKey = token, Endpoint = new Uri(OnlineUrl + "/api/ai-sdk/v1"),
-            HttpClient = new HttpClient(new VisitorIdHandler(() => VisitorId))
+            HttpClient = new HttpClient(new VisitorIdHandler(() => VisitorId, () => navigation?.ToBaseRelativePath(navigation.Uri).Split('/', '?', '#')[0]))
         };
         return new ModelAccess(provider, new SessionInfo("AI", "openai", OnlineModel, ""));
     }

@@ -78,6 +78,7 @@ public static class ModelEndpoints
         using var request = new HttpRequestMessage(new HttpMethod(http.Request.Method), $"{url}/api/ai-sdk/v1/{rest}");
         request.Headers.Authorization = new("Bearer", configuration["OnlineDemo:Token"]);
         request.Headers.TryAddWithoutValidation(OnlineDemo.VisitorHeader, visitor);
+        if (http.Request.Headers[OnlineDemo.SampleHeader].ToString() is { Length: > 0 } sample) request.Headers.TryAddWithoutValidation(OnlineDemo.SampleHeader, sample);
         if (OnlineDemo.Platform.Length > 0) request.Headers.TryAddWithoutValidation(OnlineDemo.PlatformHeader, OnlineDemo.Platform);
         if (http.Request.Method == "POST") request.Content = new StreamContent(http.Request.Body) { Headers = { ContentType = new("application/json") } };
         HttpResponseMessage response;
