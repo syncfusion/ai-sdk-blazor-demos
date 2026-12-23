@@ -806,3 +806,8 @@ input:not(.e-input):not([type=checkbox]):not([type=radio]):focus, select:focus, 
 .sb-fb-models .sb-dd.e-input-group input.e-input { padding-left:12px; min-height:0; height:100%; font-size:14px; }
 /* Equal columns, so the label/value and line-item rows line up (the renderer puts flex on this inner div's children). */
 .sb-so-card [data-component-type="Row"] > div > .a2ui-node-renderer { flex:1 1 0; min-width:0; }
+
+/* Result card QR code: black on white in every theme. */
+.sb-result .bk-qr { box-sizing:border-box; width:152px; height:152px; margin-top:10px; padding:6px; background:#fff; border-radius:8px; }
+/* The A2UI QR code ignores displayText, and its caption would spell out the account payload. */
+.sb-result .bk-qr svg text { display:none; }

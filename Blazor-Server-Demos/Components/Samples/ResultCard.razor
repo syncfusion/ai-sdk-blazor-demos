@@ -11,6 +11,8 @@
             <p class="sb-metrics">@Num("count") transactions · out @Dollars("totalDebit") · in @Dollars("totalCredit")@(Bool("truncated") ? " · showing the first rows" : "")</p>
             break;
         case "bank-spending":
+            @* Not in WebAssembly: a chart there raises the license dialog without a valid key. The table has the same numbers. *@
+            @if (!OperatingSystem.IsBrowser() && Items("groups").Any()) { <A2uiCard Root="@ChartRoot" /> }
             @Table(Items("groups"), ("Group", "key"), ("Spent", "amount"), ("Purchases", "count"))
             <p class="sb-metrics">Total @Dollars("total") · @Text("fromDate") to @Text("toDate")</p>
             break;
@@ -53,6 +55,9 @@
                 <dt>Routing number</dt><dd>@Text("routingNumber")</dd>
                 <dt>IFSC</dt><dd>@Text("ifsc")</dd>
             </dl>
+            <div class="bk-qr" role="img" aria-label="QR code with your account details">
+                <A2uiCard Root="@QrRoot" />
+            </div>
             break;
         case "bank-transfer-result":
             <dl class="sb-facts">
@@ -80,6 +85,29 @@
         ["bank-recurring"] = "Recurring payments", ["bank-statement"] = "Statement", ["bank-contacts"] = "Contacts",
         ["bank-account"] = "Account", ["bank-receive"] = "Receive money", ["bank-transfer-result"] = "Transfer sent", ["bank-contact-result"] = "Contact updated"
     };
+
+    private string QrRoot => JsonSerializer.Serialize(new
+    {
+        id = "root", component = "SyncfusionQRCode", value = Text("qr"), width = "140px", height = "140px"
+    });
+
+    // Spending comes back as signed debits; the chart shows sizes.
+    private string ChartRoot => JsonSerializer.Serialize(new
+    {
+        id = "root", component = "SyncfusionChart", width = "100%", height = "220px",
+        primaryXAxis = new { valueType = "Category" },
+        series = new[]
+        {
+            new
+            {
+                type = "Column", name = "Spent", xName = "x", yName = "y",
+                dataSource = Items("groups").Take(8).Select(g => new
+                {
+                    x = g.GetProperty("key").ToString(), y = Math.Abs(g.GetProperty("amount").GetDouble())
+                }).ToArray()
+            }
+        }
+    });
 
     private string Title => Titles.GetValueOrDefault(Card.Type, "Result");
 
